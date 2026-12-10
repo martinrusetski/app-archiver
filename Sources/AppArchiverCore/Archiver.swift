@@ -84,6 +84,9 @@ public enum Archiver {
             throw ArchiverError("App Archiver can't read \(plan.unreadable.count) path(s), so it can't archive this item:\n  \(list)\nmacOS protects other apps' data. Give App Archiver (or the Terminal app running this command) Full Disk Access under System Settings > Privacy & Security > Full Disk Access.")
         }
         let reader = try Privileges.operations(admin: plan.readNeedsAdmin, for: "Reading \(plan.unreadable.first ?? "some files")")
+        if plan.helperReadsProtectedData, let helper = reader as? HelperClient, helper.hasFullDiskAccess() == false {
+            throw ArchiverError(HelperInfo.fullDiskAccessHint)
+        }
         try ensureNotRunning(plan.roots)
         if options.deleteOriginals {
             let blocked = plan.deleteBlockers(helperInstalled: Privileges.helper != nil).sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }

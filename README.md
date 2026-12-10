@@ -38,7 +38,7 @@ App Archiver never deletes anything permanently. Originals go to the Trash in on
 
 Reading other apps' data needs Full Disk Access (System Settings › Privacy & Security). Apps it can't fully read show a lock in the list.
 
-Files under `/Library` or owned by root need admin rights. App Archiver uses a small helper for those. Install it in Settings › Helper, then allow it in System Settings › General › Login Items & Extensions.
+Files under `/Library` or owned by root need admin rights. App Archiver uses a small helper for those. Install it in Settings › Helper, then allow it in System Settings › General › Login Items & Extensions. A few apps also need the helper to have Full Disk Access. The review sheet tells you when, and opens the settings for you.
 
 ## Command-line tool
 

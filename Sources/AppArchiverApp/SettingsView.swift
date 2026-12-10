@@ -61,9 +61,6 @@ struct SettingsView: View {
                 }
             } header: {
                 Text("Full Disk Access")
-            } footer: {
-                Text("If you use the helper, add App Archiver.app/Contents/MacOS/AppArchiverHelper too.")
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

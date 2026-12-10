@@ -277,7 +277,7 @@ Checks, because it runs as root:
 - It moves to the Trash only paths moved aside for deleting (`.apparchiver-deleting-*`), and only into the calling user's own Trash on that volume. It deletes only staging folders (`.apparchiver-staging-*`) that belong to the calling user, unpacks only into such staging folders, and moves files into place only from them, onto paths that don't exist.
 - It runs launchctl only to boot out a label or bootstrap a plist in `/Library/LaunchDaemons`.
 
-The helper is subject to macOS privacy protection like any process. If a plan has both files only root can read and data in a container, the helper reads both and needs Full Disk Access of its own.
+The helper is subject to macOS privacy protection like any process. If a plan has both files only root can read and data somewhere macOS protects (`ProtectedData`), the helper reads both and needs Full Disk Access of its own. macOS doesn't let a program grant that, so the helper reports whether it has it (it can open the system's TCC database only with it), the review sheet blocks such an archive until it does, with a button that opens the settings and shows the helper in Finder, and the archiver checks again before it starts.
 
 ## Safety rules
 

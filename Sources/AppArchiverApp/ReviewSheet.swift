@@ -23,7 +23,7 @@ struct ReviewSheet: View {
             header
             Form {
                 contentsSection
-                if let plan, !plan.warnings.isEmpty || !canRead(plan) || !running.isEmpty || signatureProblem != nil {
+                if let plan, !plan.warnings.isEmpty || !canRead(plan) || helperNeedsAccess(plan) || !running.isEmpty || signatureProblem != nil {
                     problemsSection(plan)
                 }
                 destinationSection
@@ -51,6 +51,10 @@ struct ReviewSheet: View {
         .toolbar { actions }
         .task(id: model.choices(for: item)) { await loadPlan() }
         .onAppear { destination = defaultDestination }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // Back from System Settings, perhaps with the helper added.
+            if let plan, helperNeedsAccess(plan) { Task { await model.updateHelper() } }
+        }
         .task {
             guard item.profile.kind == .appBundle else { return }
             let path = item.path
@@ -154,6 +158,22 @@ struct ReviewSheet: View {
                     Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
                 }
             }
+            if helperNeedsAccess(plan) {
+                Label {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("The helper needs Full Disk Access to archive this app.")
+                        Text("Drag AppArchiverHelper from the Finder window into the Full Disk Access list.")
+                            .font(.caption)
+                        HStack {
+                            Button("Open Settings") { AppModel.showHelperForFullDiskAccess() }
+                            Button("Check Again") { Task { await model.updateHelper() } }
+                        }
+                        .controlSize(.small)
+                    }
+                } icon: {
+                    Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+                }
+            }
             if let signatureProblem {
                 Label {
                     Text(signatureProblem).textSelection(.enabled)
@@ -245,8 +265,14 @@ struct ReviewSheet: View {
         plan.unreadable.isEmpty || (!plan.needsFullDiskAccess && model.helper.isRunning)
     }
 
+    /// Only an admin can read some files, so the helper reads them all, and others are somewhere
+    /// macOS protects, which the helper can't read without Full Disk Access of its own.
+    private func helperNeedsAccess(_ plan: Plan) -> Bool {
+        plan.helperReadsProtectedData && model.helper.isRunning && model.helperHasFullDiskAccess == false
+    }
+
     private var canStart: Bool {
-        guard let plan, let destination, running.isEmpty, canRead(plan) else { return false }
+        guard let plan, let destination, running.isEmpty, canRead(plan), !helperNeedsAccess(plan) else { return false }
         return Self.isReachable(destination)
     }
 

@@ -217,3 +217,17 @@ extension NativeTests {
         #expect(!plan.roots.contains("\(support)/FamilyThing"))
     }
 }
+
+@Suite struct ProtectedDataTests {
+    @Test func protectedPlacesAreRecognised() {
+        let home = "/Users/someone"
+        #expect(ProtectedData.contains("\(home)/Library/Containers/com.example.app", home: home))
+        #expect(ProtectedData.contains("\(home)/Library/Group Containers/ABC.group", home: home))
+        #expect(ProtectedData.contains("\(home)/Documents/Saves", home: home))
+        // A path that holds a protected place, such as the whole Library, counts too.
+        #expect(ProtectedData.contains("\(home)/Library", home: home))
+        #expect(!ProtectedData.contains("\(home)/Library/Application Support/Example", home: home))
+        #expect(!ProtectedData.contains("/Library/Application Support/Example", home: home))
+        #expect(!ProtectedData.contains("\(home)/Library/ContainersOld", home: home))
+    }
+}
