@@ -4,6 +4,32 @@ import SwiftUI
 
 /// The selected item's details, and the paths that go in its archive. Changes to the paths are
 /// saved for the item and used whenever it's archived, from the app or the command line.
+/// The inspector's first row: the app's icon, name and kind, side by side.
+struct InspectorHeader: View {
+    let icon: NSImage
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        Section {
+            HStack(spacing: 10) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.headline)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
 struct ItemInspector: View {
     let row: InstalledItem
     /// The app's archives, newest first.
@@ -77,23 +103,11 @@ struct ItemInspector: View {
     // MARK: Parts
 
     private var header: some View {
-        Section {
-            VStack(spacing: 8) {
-                Image(nsImage: model.icon(forItemAt: item.path, profile: item.profile.id))
-                    .resizable()
-                    .frame(width: 64, height: 64)
-                Text(item.name)
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .textSelection(.enabled)
-                Text([item.profile.displayName, item.version.map { "Version \($0)" }].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
-        }
+        InspectorHeader(
+            icon: model.icon(forItemAt: item.path, profile: item.profile.id),
+            title: item.name,
+            subtitle: [item.profile.displayName, item.version.map { "Version \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        )
     }
 
     private var detailsSection: some View {
