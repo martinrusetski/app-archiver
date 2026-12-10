@@ -38,6 +38,14 @@ struct AppRow: Identifiable {
     var isInstalled: Bool { installed != nil }
     var newestArchive: LibraryEntry? { archives.first }
 
+    /// Archives not needed to keep the app: the ones older than its newest archive that's verified
+    /// and wasn't found damaged since. Newer archives that aren't verified stay too, as does
+    /// everything when no archive is known to be intact. `archives` is newest first.
+    static func olderArchives(in archives: [LibraryEntry]) -> [LibraryEntry] {
+        guard let keep = archives.firstIndex(where: { $0.info.state == .verified && !$0.isDamaged }) else { return [] }
+        return Array(archives[(keep + 1)...])
+    }
+
     /// Puts each archive with the installed app it came from: the one at the same path, or
     /// failing that the only installed app of the same kind with the same bundle ID, such as an
     /// app moved to another Applications folder. Archives of an app that isn't installed share a

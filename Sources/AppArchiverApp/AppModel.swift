@@ -21,6 +21,10 @@ final class AppModel {
     var batchArchiveRequest: BatchRequest?
     var restoreRequest: LibraryEntry?
     var deleteRequest: LibraryEntry?
+    /// Older archives to move to the Trash, for one app or all of them, waiting for the user to confirm.
+    var tidyRequest: [LibraryEntry]?
+    /// Check All Archives waits for the user to confirm.
+    var isConfirmingCheckAll = false
     var alertMessage: String?
     var isRefreshing = false
     /// Something changed while a refresh was running, such as a restore finishing after the

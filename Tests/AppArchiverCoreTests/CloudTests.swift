@@ -174,3 +174,29 @@ struct CloudTests {
         #expect(report.badParts.count == result.info.parts.count || report.decodeError != nil)
     }
 }
+
+struct CheckRecordTests {
+    @Test func aRecordedCheckShowsOnTheArchiveAndNewerChecksReplaceIt() throws {
+        let base = realPath(NSTemporaryDirectory()) + "/apparchiver-checks-\(UUID().uuidString)"
+        let folder = base + "/archives"
+        try FileManager.default.createDirectory(atPath: folder + "/App.apparchive", withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let info = ArchiveInfo(
+            formatVersion: 1, id: "A1", item: .init(name: "App", profile: "native", kind: "appBundle", path: "/Applications/App.app"),
+            roots: ["/Applications/App.app"], createdAt: Date(), verifiedAt: Date(timeIntervalSince1970: 0), macOSVersion: "", userID: getuid(),
+            userName: "", compression: "lzfse", partSize: 1, parts: [], totals: .init(entries: 0, files: 0, directories: 0, symlinks: 0,
+            logicalBytes: 0, allocatedBytes: 0, archiveBytes: 0), state: .verified, warnings: [], postRestore: [])
+        try ArchivePackage(url: URL(fileURLWithPath: folder + "/App.apparchive")).writeInfo(info)
+        let library = Library(url: URL(fileURLWithPath: base + "/Library.json"))
+        try library.addFolder(folder)
+
+        #expect(library.entries().first?.lastIntact == Date(timeIntervalSince1970: 0), "made and verified, never checked since")
+        try library.recordCheck(of: info, passed: false, at: Date(timeIntervalSince1970: 100))
+        #expect(library.entries().first?.isDamaged == true)
+        #expect(library.entries().first?.lastIntact == nil)
+        try library.recordCheck(of: info, passed: true, at: Date(timeIntervalSince1970: 200))
+        let entry = try #require(library.entries().first)
+        #expect(!entry.isDamaged)
+        #expect(entry.lastIntact == Date(timeIntervalSince1970: 200))
+    }
+}

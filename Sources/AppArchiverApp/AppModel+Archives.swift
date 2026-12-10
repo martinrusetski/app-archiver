@@ -47,9 +47,10 @@ extension AppModel {
         }
     }
 
-    /// Reads each archive back and checks every part and file.
+    /// Reads each archive back and checks every part and file, and remembers the result.
     func verify(_ entries: [LibraryEntry]) {
         let packages = entries.map { ArchivePackage(url: URL(fileURLWithPath: $0.path)) }
+        let library = library
         run(Operation(.check, names: entries.map(\.info.item.name))) { index, events in
             let package = packages[index]
             do {
@@ -62,7 +63,33 @@ extension AppModel {
             } catch {
                 return Operation.Outcome(error)
             }
+        } finished: { model, index, outcome in
+            // A check that couldn't run, such as on an archive that didn't download, says nothing about the archive.
+            guard case .verified(let report) = outcome else { return }
+            try? library.recordCheck(of: entries[index].info, passed: report.passed)
+            await model.reloadArchives()
         }
+    }
+
+    /// Every archive that can be checked now, the longest unchecked first.
+    var checkableArchives: [LibraryEntry] {
+        archives.filter(isUsable).sorted { ($0.lastCheck?.date ?? $0.info.verifiedAt ?? .distantPast) < ($1.lastCheck?.date ?? $1.info.verifiedAt ?? .distantPast) }
+    }
+
+    /// Archives that a newer intact archive of the same app makes unneeded, across every app.
+    var olderArchives: [LibraryEntry] {
+        AppRow.make(installed: installed, archives: archives).flatMap { AppRow.olderArchives(in: $0.archives) }.filter(isUsable)
+    }
+
+    /// Moves each archive to the Trash. Returns what went wrong, if anything.
+    func trashArchives(_ entries: [LibraryEntry]) async -> String? {
+        var problems: [String] = []
+        for entry in entries {
+            if let problem = await deleteArchive(entry) {
+                problems.append("\(entry.info.item.name), \(entry.info.createdAt.formatted(date: .abbreviated, time: .omitted)): \(problem)")
+            }
+        }
+        return problems.isEmpty ? nil : problems.joined(separator: "\n\n")
     }
 
     /// Shows the operation and runs its jobs one after another, away from the main thread. After

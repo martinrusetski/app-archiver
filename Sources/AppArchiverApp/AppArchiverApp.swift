@@ -30,6 +30,11 @@ struct AppArchiverApp: App {
                 Button("Refresh") { Task { await model.refresh() } }
                     .keyboardShortcut("r")
                     .disabled(model.isRefreshing)
+                Divider()
+                Button("Check All Archives…") { model.isConfirmingCheckAll = true }
+                    .disabled(model.checkableArchives.isEmpty || model.operation != nil)
+                Button("Move Older Archives to Trash…") { model.tidyRequest = model.olderArchives }
+                    .disabled(model.olderArchives.isEmpty || model.operation != nil)
             }
             CommandGroup(before: .toolbar) {
                 ForEach(Array(ListFilter.allCases.enumerated()), id: \.element) { index, item in

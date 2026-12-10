@@ -8,8 +8,30 @@ public struct LibraryEntry: Sendable, Identifiable, Equatable {
     public var isAvailable: Bool
     /// At least one of the archive's original paths exists, so a restore would hit existing files.
     public var isInstalled: Bool
+    /// The last time the archive was read back and checked after it was made.
+    public var lastCheck: CheckRecord?
     public var id: String { path }
+
+    /// When the archive was last found intact: at the last check, or when it was made and verified.
+    public var lastIntact: Date? {
+        if let lastCheck { return lastCheck.passed ? lastCheck.date : nil }
+        return info.verifiedAt
+    }
+
+    /// The last check found it damaged.
+    public var isDamaged: Bool { lastCheck?.passed == false }
     public var folder: String { (path as NSString).deletingLastPathComponent }
+}
+
+/// The result of reading an archive back and checking it.
+public struct CheckRecord: Codable, Sendable, Equatable {
+    public var date: Date
+    public var passed: Bool
+
+    public init(date: Date, passed: Bool) {
+        self.date = date
+        self.passed = passed
+    }
 }
 
 /// Remembers folders that hold archives, and what was in them the last time they were reachable.
@@ -21,6 +43,9 @@ public struct Library: Sendable {
         var archives: [String: ArchiveInfo] = [:]
         /// Where new archives go unless one is given another folder.
         var defaultFolder: String?
+        /// The last check of each archive, by archive ID. Kept here rather than in the archive, so
+        /// a check doesn't change the archive or make a sync service upload it again.
+        var checks: [String: CheckRecord]?
     }
 
     /// The default folder before one is chosen.
@@ -29,6 +54,9 @@ public struct Library: Sendable {
     }
 
     public let url: URL
+    /// Every change reads, changes and writes the whole file. This keeps two from overlapping,
+    /// such as a check being recorded while the folders are rescanned.
+    private static let lock = NSRecursiveLock()
 
     public init(url: URL = SupportDirectory.url.appendingPathComponent("Library.json")) {
         self.url = url
@@ -60,6 +88,8 @@ public struct Library: Sendable {
 
     /// Makes `folder` the default for new archives and lists its archives.
     public func setDefaultFolder(_ folder: String) throws {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
         var stored = load()
         let folder = Paths.normalize(folder)
         stored.defaultFolder = folder
@@ -71,6 +101,8 @@ public struct Library: Sendable {
     }
 
     public func addFolder(_ folder: String) throws {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
         var stored = load()
         let folder = Paths.normalize(folder)
         if !stored.folders.contains(folder) {
@@ -80,8 +112,18 @@ public struct Library: Sendable {
         }
     }
 
+    public func recordCheck(of info: ArchiveInfo, passed: Bool, at date: Date = Date()) throws {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        var stored = load()
+        stored.checks = (stored.checks ?? [:]).merging([info.id: CheckRecord(date: date, passed: passed)]) { $1 }
+        try save(stored)
+    }
+
     /// Stops listing a folder and its archives. Doesn't touch the files.
     public func removeFolder(_ folder: String) throws {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
         var stored = load()
         stored.folders.removeAll { $0 == folder }
         stored.archives = stored.archives.filter { ($0.key as NSString).deletingLastPathComponent != folder }
@@ -91,6 +133,8 @@ public struct Library: Sendable {
     /// Rescans every reachable folder and returns all known archives, newest first.
     /// Archives in unreachable folders come from the last scan and are marked unavailable.
     public func entries() -> [LibraryEntry] {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
         var stored = load()
         for folder in stored.folders where Self.isReachable(folder) {
             // A folder that can't be listed, such as on a drive being ejected, keeps what it had.
@@ -113,6 +157,7 @@ public struct Library: Sendable {
             }
         }
         try? save(stored)
+        let checks = stored.checks ?? [:]
         return stored.archives.map { path, info in
             let package = ArchivePackage(url: URL(fileURLWithPath: path))
             let isAvailable = Paths.exists(path) && (package.infoIsDataless || Paths.exists(package.infoURL.path))
@@ -120,7 +165,8 @@ public struct Library: Sendable {
                 path: path,
                 info: info,
                 isAvailable: isAvailable,
-                isInstalled: info.roots.filter { !(info.sharedRoots ?? []).contains($0) }.contains(where: Paths.exists)
+                isInstalled: info.roots.filter { !(info.sharedRoots ?? []).contains($0) }.contains(where: Paths.exists),
+                lastCheck: checks[info.id]
             )
         }
         .sorted { $0.info.createdAt > $1.info.createdAt }

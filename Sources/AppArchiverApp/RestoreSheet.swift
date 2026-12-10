@@ -66,6 +66,12 @@ struct RestoreSheet: View {
                         }
                     }
                 }
+                if entry.isDamaged {
+                    Section {
+                        Label("The last check found this archive damaged. A restore stops at the first damaged part.", systemImage: "xmark.shield.fill")
+                            .foregroundStyle(.red)
+                    }
+                }
                 if entry.info.state != .verified {
                     Section {
                         Label("This archive was never verified. Check it before restoring.", systemImage: "exclamationmark.triangle.fill")

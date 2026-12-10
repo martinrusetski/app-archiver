@@ -34,7 +34,10 @@ struct RowStatus: View {
             .font(.callout)
         } else if let archive = row.newestArchive {
             let date = archive.info.createdAt.formatted(.dateTime.day().month(.abbreviated))
-            if !archive.isAvailable {
+            if archive.isDamaged {
+                badge("Damaged", "xmark.shield.fill", .red)
+                    .help("The last check found this archive damaged")
+            } else if !archive.isAvailable {
                 badge("Drive not connected", "externaldrive.badge.xmark", .secondary)
                     .help("Connect the drive that holds the archive to restore it")
             } else if archive.info.state != .verified {
@@ -86,10 +89,28 @@ struct ArchivesSection: View {
     let installedVersion: String?
     let isInstalled: Bool
 
+    @Environment(AppModel.self) private var model
+
     var body: some View {
-        Section(archives.count == 1 ? "Archive" : "Archives") {
+        Section {
             ForEach(archives) { entry in
                 ArchiveRow(entry: entry, installedVersion: installedVersion, isInstalled: isInstalled)
+            }
+        } header: {
+            Text(archives.count == 1 ? "Archive" : "Archives")
+        } footer: {
+            if archives.count > 1 {
+                let older = AppRow.olderArchives(in: archives).filter(model.isUsable)
+                HStack {
+                    Text("\(archives.count) archives take \(Bytes.format(archives.map(\.info.totals.archiveBytes).reduce(0, +))).")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if !older.isEmpty {
+                        Button("Move Older to Trash…") { model.tidyRequest = older }
+                            .controlSize(.small)
+                            .help("Keep the newest intact archive and move \(counted(older.count, "older one")) to the Trash")
+                    }
+                }
             }
         }
     }
@@ -112,7 +133,7 @@ private struct ArchiveRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .help(entry.path)
-                Text([Bytes.format(info.totals.archiveBytes), info.item.version.map { "version \($0)" }]
+                Text([Bytes.format(info.totals.archiveBytes), info.item.version.map { "version \($0)" }, checked]
                     .compactMap { $0 }.joined(separator: ", "))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -145,7 +166,16 @@ private struct ArchiveRow: View {
         }
     }
 
+    /// When it was last found intact, by a check or when it was made.
+    private var checked: String? {
+        guard let date = entry.lastIntact else { return nil }
+        return "checked \(LastOpened.text(date).lowercased())"
+    }
+
     private var problem: (text: String, symbol: String, color: Color)? {
+        if let check = entry.lastCheck, !check.passed {
+            return ("Damaged at the last check, \(check.date.formatted(date: .abbreviated, time: .omitted))", "xmark.shield.fill", .red)
+        }
         if !entry.isAvailable {
             return ("Drive not connected", "externaldrive.badge.xmark", .secondary)
         }

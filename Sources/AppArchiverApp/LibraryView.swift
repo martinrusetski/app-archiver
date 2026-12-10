@@ -109,6 +109,24 @@ struct LibraryView: View {
                  ? "The installed copy stays. Empty the Trash to free \(Bytes.format(entry.info.totals.archiveBytes))."
                  : "\(entry.info.item.name) isn't installed, so this archive is the only copy. It stays in the Trash until you empty it.")
         }
+        .confirmationDialog(
+            "Move \(counted(model.tidyRequest?.count ?? 0, "older archive")) to the Trash?",
+            isPresented: Binding(get: { model.tidyRequest != nil }, set: { if !$0 { model.tidyRequest = nil } }),
+            presenting: model.tidyRequest
+        ) { entries in
+            Button("Move to Trash", role: .destructive) {
+                Task { model.alertMessage = await model.trashArchives(entries) }
+            }
+        } message: { entries in
+            let apps = Set(entries.map(\.info.item.path)).count
+            Text("\(apps == 1 ? "The app keeps its" : "Each of the \(apps) apps keeps its") newest intact archive. Empty the Trash to free \(Bytes.format(entries.map(\.info.totals.archiveBytes).reduce(0, +))).")
+        }
+        .alert("Check \(counted(model.checkableArchives.count, "archive"))?", isPresented: Bindable(model).isConfirmingCheckAll) {
+            Button("Check") { model.verify(model.checkableArchives) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Each archive is read back and every part and file is checked. Archives in synced folders are downloaded for the check and removed again afterwards.")
+        }
         .alert("Something went wrong", isPresented: Binding(
             get: { model.alertMessage != nil }, set: { if !$0 { model.alertMessage = nil } }
         )) {
