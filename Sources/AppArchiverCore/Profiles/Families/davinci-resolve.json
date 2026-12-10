@@ -1,0 +1,14 @@
+{
+  "id": "davinci-resolve",
+  "displayName": "DaVinci Resolve",
+  "bundleIDs": ["com.blackmagic-design.DaVinciResolve*"],
+  "paths": [
+    {"path": "{home}/Library/Preferences/Blackmagic Design/DaVinci Resolve"},
+    {"path": "{home}/Library/Application Support/Blackmagic Design/DaVinci Resolve", "guess": true,
+     "reason": "Resolve's settings, LUTs and Fusion files, and its project database unless you moved it. Tick it to keep them with the app"}
+  ],
+  "leave": [
+    "{library}/Application Support/Blackmagic Design"
+  ],
+  "warnings": ["Resolve keeps projects in a database. The App Store version keeps it in its container, which is archived with the app; the other versions keep it in ~/Library/Application Support/Blackmagic Design unless you moved it. Blackmagic's shared files and drivers in /Library/Application Support/Blackmagic Design stay installed."]
+}

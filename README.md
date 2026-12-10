@@ -1,0 +1,87 @@
+# App Archiver
+
+A Mac app that moves a big app or game, along with its settings, data and caches, into a single archive to free up disk space. Later it puts everything back exactly as it was, with the same paths, owners, permissions, flags, extended attributes, ACLs, timestamps, hard links and sparse files.
+
+It handles ordinary apps, CrossOver bottles, Sikarugir wrappers and PlayCover games. Archives can go to any folder, including one on an external drive or one that iCloud Drive, Dropbox or Google Drive syncs.
+
+The design notes are in [docs/spec.md](docs/spec.md).
+
+## Build
+
+Runs on macOS 14 or later. Building needs Xcode 26 or later, for the app icon.
+
+```bash
+scripts/build-app.sh
+```
+
+This builds `build/App Archiver.app` with its helper inside, plus the command-line tool at `build/apparchiver`. It signs them with your Apple Development certificate, or with the identity in `SIGNING_IDENTITY`. Without a certificate the build is signed ad hoc and the helper won't work.
+
+Run the tests with:
+
+```bash
+swift test
+```
+
+The round-trip tests build a folder full of awkward cases (locked files, deny-delete ACLs, hard links, clones, sparse files, very long paths, decomposed Unicode names), archive it, delete it, restore it and compare the before and after.
+
+## Using the app
+
+The main window lists every app on your Mac, plus the ones that exist only in archives. You can sort by size or by when each app was last opened, so the big apps you don't use rise to the top.
+
+Select an app to see what belongs to it in the panel on the right. App Archiver searches `~/Library` and `/Library` for files named after the app, its bundle ID or its developer, and ticks the ones it's sure about. Caches and guesses start unticked. You can tick, untick or add folders, and it remembers your choices.
+
+Click **Archive** to review what will be saved and choose a folder. The default folder is set in Settings. App Archiver writes the archive, reads it back to check it, and, if you ask it to, moves the originals to the Trash. To get the app back, select it and click **Restore**.
+
+App Archiver never deletes anything permanently. Originals go to the Trash in one folder named after the app, so you can still recover them until you empty the Trash.
+
+### Permissions
+
+Reading other apps' data needs Full Disk Access (System Settings › Privacy & Security). Apps it can't fully read show a lock in the list.
+
+Files under `/Library` or owned by root need admin rights. App Archiver uses a small helper for those. Install it in Settings › Helper, then allow it in System Settings › General › Login Items & Extensions.
+
+## Command-line tool
+
+```bash
+build/apparchiver scan
+build/apparchiver plan "Some Game"
+build/apparchiver archive "Some Game" --to /Volumes/External/Archives
+build/apparchiver restore "/Volumes/External/Archives/Some Game.apparchive"
+```
+
+Useful options:
+
+- `archive --delete-originals` moves the originals to the Trash after the check passes.
+- `restore --root FOLDER` restores into another folder instead of the original paths, for a trial run.
+- `verify ARCHIVE` checks an archive. Add `--against-disk` to compare it with the files on disk.
+- `recover --apply` finishes or undoes an operation that a crash interrupted.
+
+Run `build/apparchiver` with no arguments to see them all.
+
+## Archive format
+
+`Name.apparchive` is a folder that Finder shows as a single file. It contains:
+
+- `Info.json`, which describes the app, its original paths and a SHA-256 hash for each part
+- `manifest.aar`, the metadata of every file without the data
+- `Icon.png`
+- `data/part-0000`, `part-0001` and so on, each 1 GB
+
+The parts are one Apple Archive stream split into pieces, so you can unpack an archive without App Archiver:
+
+```bash
+cat data/part-* | aa extract -d /path/to/folder
+```
+
+## Synced folders
+
+When iCloud Drive, Dropbox or Google Drive removes an archive's local copy to save space, App Archiver doesn't download it just to show it in the list. Restore and Check download the missing parts, do their work, then let the service remove them again.
+
+Dropbox and Google Drive folders have no Trash on the Mac, so App Archiver won't delete archives stored there. Delete those in Finder.
+
+## Known limits
+
+- An app modified after its developer signed it opens fine where it was installed, but macOS may refuse to open the restored copy. Restored files get a `com.apple.provenance` attribute that can't be removed, which makes macOS check the app's signature again. The review screen warns you about these apps.
+- Restores only work on the same volume and for the same user that made the archive.
+- Quit CrossOver programs before you archive a bottle. App Archiver can miss a Windows program that runs from a different folder.
+- Adobe, Microsoft Office, DaVinci Resolve and BlueStacks have their own rules (in `Sources/AppArchiverCore/Profiles/Families`). Folders shared across a vendor's apps, such as Adobe's licensing, are never archived or deleted.

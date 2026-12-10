@@ -1,0 +1,20 @@
+{
+  "id": "sikarugir",
+  "displayName": "Sikarugir wrapper",
+  "kind": "appBundle",
+  "searchRoots": ["/Applications", "{home}/Applications"],
+  "searchDepth": 3,
+  "match": {
+    "requiredPaths": [
+      "Contents/Frameworks/SikarugirSdk.framework",
+      "Contents/SharedSupport/prefix"
+    ]
+  },
+  "include": ["{item}"],
+  "expectedExternalLinks": ["/prefix/dosdevices/"],
+  "plistLinkWarning": {
+    "keyPrefix": "Symlink ",
+    "message": "These Windows folders are linked to folders in your home folder: {links}. Anything the game saves in them is outside the wrapper and not in this archive. Add a save folder with --include if the game uses one."
+  },
+  "postRestore": ["launchServices"]
+}

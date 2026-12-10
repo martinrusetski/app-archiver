@@ -1,0 +1,128 @@
+import Darwin
+import Foundation
+
+/// Folders synced by iCloud Drive, Dropbox, Google Drive, OneDrive and other File Provider
+/// services can have their local copy removed, leaving a dataless placeholder: the file keeps its
+/// name and size, and the system downloads the data when a program reads it. App Archiver
+/// doesn't care which service or folder an archive is in. It only avoids reading dataless files
+/// when it doesn't need to, since that would download them, and frees the space again after a
+/// restore or check that had to download them. The real provider is `SyncedFiles`; tests use a fake.
+public protocol CloudFileProvider: Sendable {
+    /// The item is a placeholder whose data isn't on this Mac.
+    func isDataless(_ url: URL) -> Bool
+    /// Downloads the item and waits until it's on this Mac. For a folder, its contents.
+    func materialize(_ url: URL) throws
+    /// Removes the item's local copy and keeps it in the cloud.
+    func evict(_ url: URL) throws
+}
+
+/// The system's own placeholders, the same for every sync service.
+public struct SyncedFiles: CloudFileProvider {
+    public init() {}
+
+    public func isDataless(_ url: URL) -> Bool {
+        var st = stat()
+        // lstat reads only the placeholder, so it never starts a download.
+        return lstat(url.path, &st) == 0 && st.st_flags & UInt32(SF_DATALESS) != 0
+    }
+
+    public func materialize(_ url: URL) throws {
+        var st = stat()
+        guard lstat(url.path, &st) == 0 else { return }
+        if st.st_mode & S_IFMT == S_IFDIR {
+            // Listing a dataless folder downloads it. iCloud Drive downloads a whole package then.
+            _ = try FileManager.default.contentsOfDirectory(atPath: url.path)
+        } else {
+            // Reading any of a dataless file downloads all of it.
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            _ = try handle.read(upToCount: 1)
+        }
+        if isDataless(url) { throw ArchiverError("\(url.path) didn't download.") }
+    }
+
+    public func evict(_ url: URL) throws {
+        // Works for iCloud Drive and File Provider services alike.
+        try FileManager.default.evictUbiquitousItem(at: url)
+    }
+}
+
+public enum Cloud {
+    nonisolated(unsafe) private static var current: CloudFileProvider = SyncedFiles()
+    private static let lock = NSLock()
+
+    /// The provider every operation uses. Tests replace it with a fake.
+    public static var provider: CloudFileProvider {
+        get { lock.withLock { current } }
+        set { lock.withLock { current = newValue } }
+    }
+}
+
+/// iCloud Drive keeps a package as one item: removing its download makes the package folder itself
+/// dataless, and looking up anything inside it, even checking that a file exists, downloads all
+/// of it and waits. Other services keep each file apart, so single parts can be dataless. App
+/// Archiver handles both by checking the package first and looking inside only if it isn't dataless.
+extension ArchivePackage {
+    /// Whether reading Info.json would download something.
+    public var infoIsDataless: Bool {
+        let provider = Cloud.provider
+        return provider.isDataless(url) || provider.isDataless(infoURL)
+    }
+
+    /// The archive's items whose data isn't on this Mac: the package itself if it's dataless,
+    /// otherwise its dataless files and folders.
+    public func datalessItems() -> [URL] {
+        let provider = Cloud.provider
+        if provider.isDataless(url) { return [url] }
+        var items: [URL] = []
+        func walk(_ folder: URL) {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+            for name in names.sorted() {
+                let child = folder.appendingPathComponent(name)
+                var st = stat()
+                guard lstat(child.path, &st) == 0 else { continue }
+                if provider.isDataless(child) {
+                    items.append(child)
+                } else if st.st_mode & S_IFMT == S_IFDIR {
+                    walk(child)
+                }
+            }
+        }
+        walk(url)
+        return items
+    }
+
+    /// Extra disk space reading the archive needs for what isn't on this Mac.
+    public func downloadSpaceNeeded(_ info: ArchiveInfo) -> Int64 {
+        var total: Int64 = 0
+        for item in datalessItems() {
+            var st = stat()
+            // A dataless folder's size isn't known without listing it. Count the whole archive.
+            guard item.path != url.path, lstat(item.path, &st) == 0, st.st_mode & S_IFMT == S_IFREG else {
+                return info.totals.archiveBytes
+            }
+            total += Int64(st.st_size)
+        }
+        return total
+    }
+
+    /// Downloads whatever of the archive isn't on this Mac, runs `body`, and then removes those
+    /// downloads again, so the archive takes no more space than before.
+    public func whileDownloaded<T>(events: Events = .none, _ body: () throws -> T) throws -> T {
+        let provider = Cloud.provider
+        var items = datalessItems()
+        var downloaded: [URL] = []
+        defer { for item in downloaded.reversed() { try? provider.evict(item) } }
+        while let item = items.first {
+            items.removeFirst()
+            events.step("Downloading \(item.path == url.path ? "the archive" : item.lastPathComponent)")
+            try provider.materialize(item)
+            downloaded.append(item)
+            // A folder that was dataless may hold dataless files of its own.
+            if item.path != url.path, (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                items.insert(contentsOf: ArchivePackage(url: item).datalessItems().filter { $0 != item }, at: 0)
+            }
+        }
+        return try body()
+    }
+}

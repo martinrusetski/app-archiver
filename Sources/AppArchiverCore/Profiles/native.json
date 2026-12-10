@@ -1,0 +1,16 @@
+{
+  "id": "native",
+  "displayName": "App",
+  "kind": "appBundle",
+  "fallback": true,
+  "discovery": true,
+  "searchRoots": ["/Applications", "{home}/Applications"],
+  "searchDepth": 3,
+  "match": {
+    "requiredPaths": ["Contents/Info.plist"]
+  },
+  "include": ["{item}"],
+  "expectedExternalLinks": ["/Library/Containers/", "/Library/Group Containers/"],
+  "warnings": [],
+  "postRestore": ["launchServices", "preferences", "launchd"]
+}

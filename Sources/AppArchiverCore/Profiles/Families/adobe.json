@@ -1,0 +1,112 @@
+{
+  "id": "adobe",
+  "displayName": "Adobe",
+  "bundleIDs": ["com.adobe.*"],
+  "apps": [
+    {
+      "bundleIDs": ["com.adobe.InDesign"],
+      "paths": [
+        {"path": "{home}/Library/Preferences/Adobe InDesign/Version {major}.0"},
+        {"path": "{home}/Library/Caches/Adobe InDesign/Version {major}.0"},
+        {"path": "{library}/Application Support/Adobe/InDesign/Version {major}.0"}
+      ]
+    },
+    {
+      "bundleIDs": ["com.adobe.Photoshop"],
+      "paths": [
+        {"path": "{home}/Library/Preferences/Adobe Photoshop {year} Settings"},
+        {"path": "{home}/Library/Preferences/Adobe Photoshop {year} Paths"},
+        {"path": "{home}/Library/Preferences/Adobe/PS/{major}.*"},
+        {"path": "{home}/Library/Application Support/Adobe/Adobe Photoshop {year}"},
+        {"path": "{library}/Application Support/Adobe/Adobe Photoshop {year}"}
+      ]
+    },
+    {
+      "bundleIDs": ["com.adobe.illustrator"],
+      "paths": [
+        {"path": "{home}/Library/Preferences/Adobe Illustrator {major} Settings"},
+        {"path": "{home}/Library/Preferences/Adobe/Adobe Illustrator/{major}.*"},
+        {"path": "{home}/Library/Application Support/Adobe/Adobe Illustrator {major}"},
+        {"path": "{home}/Library/Application Support/Adobe/AIRobin {major}.*"},
+        {"path": "{library}/Application Support/Adobe/Adobe Illustrator {year}"}
+      ]
+    },
+    {
+      "bundleIDs": ["com.adobe.AfterEffects.application", "com.adobe.AfterEffectsRenderEngine"],
+      "paths": [
+        {"path": "{home}/Library/Preferences/Adobe/After Effects/{major}.*"},
+        {"path": "{home}/Library/Preferences/com.Adobe.After Effects.{major}.*.plist"},
+        {"path": "{library}/Application Support/Adobe/After Effects/{major}.*"}
+      ]
+    },
+    {
+      "bundleIDs": ["com.adobe.LightroomClassicCC7"],
+      "paths": [
+        {"path": "{home}/Library/Application Support/Adobe/Lightroom", "reason": "Lightroom Classic's presets, profiles and plug-ins"},
+        {"path": "{home}/Library/Preferences/Adobe/Lightroom"},
+        {"path": "{library}/Application Support/Adobe/Adobe Lightroom Classic NGL"}
+      ],
+      "warnings": ["Lightroom Classic catalogues, usually in ~/Pictures/Lightroom, are documents and aren't archived. Add the folder on the review screen to take them too."]
+    },
+    {
+      "bundleIDs": ["com.adobe.Acrobat.Pro", "com.adobe.Reader", "com.adobe.distiller"],
+      "paths": [
+        {"path": "{home}/Library/Application Support/Adobe/Acrobat"},
+        {"path": "{home}/Library/Application Support/Adobe/AcroCef"},
+        {"path": "{home}/Library/Preferences/Adobe/Acrobat"},
+        {"path": "{library}/Application Support/Adobe/Acrobat"},
+        {"path": "{library}/Application Support/Adobe/Acrobat DC AMT"},
+        {"path": "{library}/Application Support/Adobe/Acrobat DC Helper Frameworks"}
+      ]
+    },
+    {
+      "bundleIDs": ["com.adobe.uxp.devtools.app"],
+      "paths": [
+        {"path": "{home}/Library/Application Support/Adobe/Adobe UXP Developer Tool"}
+      ]
+    }
+  ],
+  "leave": [
+    "{library}/Application Support/Adobe/Adobe Desktop Common",
+    "{library}/Application Support/Adobe/Adobe PCD",
+    "{library}/Application Support/Adobe/ARMDC",
+    "{library}/Application Support/Adobe/ARMNext",
+    "{library}/Application Support/Adobe/caps",
+    "{library}/Application Support/Adobe/Camera Raw",
+    "{library}/Application Support/Adobe/CameraRaw",
+    "{library}/Application Support/Adobe/CEP",
+    "{library}/Application Support/Adobe/Color",
+    "{library}/Application Support/Adobe/Color Profiles",
+    "{library}/Application Support/Adobe/Common",
+    "{library}/Application Support/Adobe/HelpCfg",
+    "{library}/Application Support/Adobe/Installers",
+    "{library}/Application Support/Adobe/Keyfiles",
+    "{library}/Application Support/Adobe/PCF",
+    "{library}/Application Support/Adobe/Plug-Ins",
+    "{library}/Application Support/Adobe/Scripting Dictionaries CC",
+    "{library}/Application Support/Adobe/SLCache",
+    "{library}/Application Support/Adobe/SLStore",
+    "{library}/Application Support/Adobe/SLStore_v1",
+    "{library}/Application Support/Adobe/Startup Scripts CC",
+    "{library}/Application Support/Adobe/Uninstall",
+    "{library}/Application Support/Adobe/UXP",
+    "{library}/Application Support/Adobe/Vulcan",
+    "{library}/Application Support/Adobe/WebExtnUtils",
+    "{home}/Library/Application Support/Adobe/CameraRaw",
+    "{home}/Library/Application Support/Adobe/Color",
+    "{home}/Library/Application Support/Adobe/Common",
+    "{home}/Library/Application Support/Adobe/CoreSync",
+    "{home}/Library/Application Support/Adobe/Fonts",
+    "{home}/Library/Application Support/Adobe/Linguistics",
+    "{home}/Library/Application Support/Adobe/OOBE",
+    "{home}/Library/Application Support/Adobe/UXP",
+    "{home}/Library/Preferences/Adobe/Color",
+    "{home}/Library/Preferences/Adobe/CoreSync",
+    "{home}/Library/Preferences/Adobe/dynamiclinkmanager",
+    "{home}/Library/Preferences/Adobe/dynamiclinkmediaserver",
+    "{home}/Library/Caches/Adobe",
+    "{home}/Library/Group Containers/JQ525L2MZD.com.adobe.*",
+    "{home}/Library/Application Scripts/JQ525L2MZD.com.adobe.*"
+  ],
+  "warnings": ["Adobe apps share folders under /Library/Application Support/Adobe and ~/Library/Application Support/Adobe, such as Camera Raw, UXP, color settings and licensing. They stay installed, so other Adobe apps keep working, and they aren't in the archive."]
+}

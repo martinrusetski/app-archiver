@@ -1,0 +1,26 @@
+{
+  "id": "playcover",
+  "displayName": "PlayCover game",
+  "kind": "appBundle",
+  "nameFromBundle": true,
+  "searchRoots": ["{home}/Library/Containers/io.playcover.PlayCover/Applications"],
+  "searchDepth": 1,
+  "match": {
+    "requiredPaths": ["Info.plist"]
+  },
+  "include": ["{item}"],
+  "optionalInclude": [
+    "{home}/Library/Containers/{bundleID}",
+    "{home}/Applications/PlayCover/{name}.app",
+    "{home}/Library/Containers/io.playcover.PlayCover/App Settings/{bundleID}.plist",
+    "{home}/Library/Containers/io.playcover.PlayCover/Keymapping/{bundleID}",
+    "{home}/Library/Containers/io.playcover.PlayCover/Entitlements/{bundleID}.plist",
+    "{home}/Library/Containers/io.playcover.PlayCover/PlayChain/{bundleID}.db",
+    "{home}/Library/Containers/io.playcover.PlayCover/PlayChain/{bundleID}.keyCover"
+  ],
+  "expectedExternalLinks": ["/Library/Containers/", "/Applications/PlayCover/"],
+  "warnings": [
+    "PlayCover runs this game, so PlayCover must be installed to play it after a restore. The archive holds the game, its data container, the shortcut in ~/Applications/PlayCover, and PlayCover's settings, keymaps, entitlements and keychain for it."
+  ],
+  "postRestore": ["launchServices"]
+}

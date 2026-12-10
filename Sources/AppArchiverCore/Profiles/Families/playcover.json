@@ -1,0 +1,12 @@
+{
+  "id": "playcover",
+  "displayName": "PlayCover",
+  "bundleIDs": ["io.playcover.PlayCover"],
+  "paths": [
+    { "path": "{home}/Library/Containers/io.playcover.PlayCover/Sources.plist", "reason": "PlayCover's app sources" },
+    { "path": "{home}/Library/Containers/io.playcover.PlayCover/VERSION", "reason": "PlayCover's data version" },
+    { "path": "{home}/Library/Containers/io.playcover.PlayCover/CACHE", "category": "caches", "reason": "PlayCover's cache" }
+  ],
+  "leave": ["{home}/Library/Containers/io.playcover.PlayCover"],
+  "warnings": ["Games installed with PlayCover are listed on their own, with their apps and data, and stay out of PlayCover's archive. Without PlayCover they don't open."]
+}

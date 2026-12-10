@@ -1,0 +1,14 @@
+{
+  "id": "bluestacks",
+  "displayName": "BlueStacks",
+  "bundleIDs": ["com.now.gg.BlueStacks*"],
+  "paths": [
+    {"path": "/Users/Shared/Library/Application Support/BlueStacks", "category": "data",
+     "reason": "Android's disk images: installed games, their data and settings"},
+    {"path": "/Users/Shared/Library/Application Support/BlueAI", "guess": true},
+    {"path": "/Users/Shared/.bluestacks_ai", "guess": true, "reason": "BlueStacks' AI helper and its logs"},
+    {"path": "{home}/Library/Application Support/BlueStacks X", "guess": true, "reason": "BlueStacks X, the game launcher BlueStacks opens. Tick it if you use it"},
+    {"path": "{home}/Library/Preferences/BlueStacks X", "guess": true, "reason": "BlueStacks X, the game launcher BlueStacks opens. Tick it if you use it"}
+  ],
+  "warnings": ["After a restore, macOS may ask you again to allow BlueStacks' helper or its use of virtualisation."]
+}

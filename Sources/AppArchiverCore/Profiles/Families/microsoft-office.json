@@ -1,0 +1,41 @@
+{
+  "id": "microsoft-office",
+  "displayName": "Microsoft Office",
+  "bundleIDs": ["com.microsoft.Word", "com.microsoft.Excel", "com.microsoft.Powerpoint", "com.microsoft.Outlook", "com.microsoft.onenote.mac"],
+  "paths": [
+    {"path": "{home}/Library/Group Containers/UBF8T346G9.Office"},
+    {"path": "{home}/Library/Group Containers/UBF8T346G9.ms"},
+    {"path": "{home}/Library/Group Containers/UBF8T346G9.OfficeOsfWebHost"},
+    {"path": "{home}/Library/Application Scripts/UBF8T346G9.Office"},
+    {"path": "{home}/Library/Application Scripts/UBF8T346G9.ms"},
+    {"path": "{home}/Library/Application Scripts/UBF8T346G9.OfficeOsfWebHost"},
+    {"path": "{home}/Library/Preferences/com.microsoft.office.plist"},
+    {"path": "{library}/Application Support/Microsoft/Office365", "reason": "Office licensing, shared by Microsoft Office apps"}
+  ],
+  "apps": [
+    {"bundleIDs": ["com.microsoft.Excel"], "paths": [
+      {"path": "{home}/Library/Group Containers/UBF8T346G9.OfficeExcelWidget"},
+      {"path": "{home}/Library/Application Scripts/UBF8T346G9.OfficeExcelWidget"}
+    ]},
+    {"bundleIDs": ["com.microsoft.Powerpoint"], "paths": [
+      {"path": "{home}/Library/Group Containers/UBF8T346G9.OfficePPTWidget"},
+      {"path": "{home}/Library/Application Scripts/UBF8T346G9.OfficePPTWidget"}
+    ]},
+    {"bundleIDs": ["com.microsoft.Word"], "paths": [
+      {"path": "{home}/Library/Group Containers/UBF8T346G9.OfficeWordWidget"},
+      {"path": "{home}/Library/Application Scripts/UBF8T346G9.OfficeWordWidget"}
+    ]}
+  ],
+  "claims": [
+    "{home}/Library/Group Containers/UBF8T346G9.Office*",
+    "{home}/Library/Group Containers/UBF8T346G9.ms",
+    "{home}/Library/Group Containers/UBF8T346G9.OneDrive*",
+    "{home}/Library/Application Scripts/UBF8T346G9.Office*",
+    "{home}/Library/Application Scripts/UBF8T346G9.ms",
+    "{home}/Library/Application Scripts/UBF8T346G9.OneDrive*"
+  ],
+  "leave": [
+    "{library}/Application Support/Microsoft/MAU2.0"
+  ],
+  "warnings": ["Microsoft AutoUpdate stays installed, since other Microsoft apps use it."]
+}

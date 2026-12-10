@@ -1,0 +1,17 @@
+{
+  "id": "crossover",
+  "displayName": "CrossOver bottle",
+  "kind": "directory",
+  "searchRoots": ["{home}/Library/Application Support/CrossOver/Bottles"],
+  "searchDepth": 1,
+  "match": {
+    "requiredPaths": ["cxbottle.conf"]
+  },
+  "include": ["{item}"],
+  "optionalInclude": ["{home}/Applications/CrossOver/{name}"],
+  "expectedExternalLinks": ["/dosdevices/"],
+  "warnings": [
+    "CrossOver itself and its settings stay installed. Only this bottle is archived."
+  ],
+  "postRestore": ["crossover", "launchServices"]
+}
