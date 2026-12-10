@@ -170,22 +170,7 @@ struct ArchiveInspector: View {
 
     var body: some View {
         Form {
-            Section {
-                VStack(spacing: 8) {
-                    Image(nsImage: model.icon(for: newest))
-                        .resizable()
-                        .frame(width: 64, height: 64)
-                    Text(item.name)
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                        .textSelection(.enabled)
-                    Text("Not on this Mac")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
-            }
+            InspectorHeader(icon: model.icon(for: newest), title: item.name, subtitle: "Not on this Mac")
             Section("Details") {
                 LabeledContent("Kind") { Text(kindName) }
                 if let version = item.version {

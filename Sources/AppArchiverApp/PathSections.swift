@@ -37,11 +37,11 @@ struct PathSections: View {
         if !choices.extraPaths.isEmpty {
             Section("Added by you") {
                 ForEach(choices.extraPaths, id: \.self) { path in
-                    HStack {
-                        Image(systemName: "plus.circle").foregroundStyle(.secondary)
+                    row {
                         Text(Self.short(path)).truncationMode(.middle).lineLimit(1).help(path)
-                        Spacer()
+                    } size: {
                         sizeLabel(path)
+                    } control: {
                         Button {
                             var new = choices
                             new.extraPaths.removeAll { $0 == path }
@@ -57,35 +57,54 @@ struct PathSections: View {
         }
     }
 
+    /// A path row: the path and a note on the left, then its size and its switch or button in
+    /// fixed columns on the right, so they line up from row to row whatever the path's length.
+    private func row<Label: View, Size: View, Control: View>(
+        @ViewBuilder _ label: () -> Label,
+        @ViewBuilder size: () -> Size,
+        @ViewBuilder control: () -> Control
+    ) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) { label() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            size()
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: 76, alignment: .trailing)
+            control()
+                .frame(width: 40, alignment: .trailing)
+        }
+    }
+
     private func candidateRow(_ candidate: Candidate) -> some View {
         let required = plan.requiredRoots.contains(candidate.path)
-        return HStack(alignment: .firstTextBaseline) {
-            Toggle(isOn: Binding(
+        return row {
+            Text(Self.short(candidate.path)).truncationMode(.middle).lineLimit(1)
+            Group {
+                if let others = plan.sharedWith[candidate.path] {
+                    Text("Also used by \(others.joined(separator: ", ")). Archived, but stays.")
+                } else if !required && !candidate.isConfident {
+                    Text(candidate.reason)
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(candidate.isConfident ? Color.secondary : Color.orange)
+        } size: {
+            sizeLabel(candidate.path)
+        } control: {
+            Toggle(Self.short(candidate.path), isOn: Binding(
                 get: { plan.roots.contains(candidate.path) },
                 set: { on in
                     var new = choices
                     new.set(candidate, ticked: on)
                     change(new)
                 }
-            )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Self.short(candidate.path)).truncationMode(.middle).lineLimit(1)
-                    Group {
-                        if let others = plan.sharedWith[candidate.path] {
-                            Text("Also used by \(others.joined(separator: ", ")). Archived, but stays.")
-                        } else if !required && !candidate.isConfident {
-                            Text(candidate.reason)
-                        }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(candidate.isConfident ? Color.secondary : Color.orange)
-                }
-            }
+            ))
+            .labelsHidden()
+            .toggleStyle(.switch)
             .disabled(required || !candidate.isSelectable)
-            .help("\(candidate.path)\n\(candidate.reason)")
-            Spacer()
-            sizeLabel(candidate.path)
         }
+        .help("\(candidate.path)\n\(candidate.reason)")
     }
 
     /// Empty folders the user can untick, when there are several. They're shown as one row.
@@ -100,21 +119,23 @@ struct PathSections: View {
         DisclosureGroup {
             ForEach(folders, id: \.path) { candidateRow($0) }
         } label: {
-            HStack(alignment: .firstTextBaseline) {
-                Toggle(isOn: Binding(
+            row {
+                Text("\(folders.count) empty folders")
+            } size: {
+                Text("Empty").foregroundStyle(.secondary)
+            } control: {
+                Toggle("\(folders.count) empty folders", isOn: Binding(
                     get: { folders.allSatisfy { plan.roots.contains($0.path) } },
                     set: { on in
                         var new = choices
                         for folder in folders { new.set(folder, ticked: on) }
                         change(new)
                     }
-                )) {
-                    Text("\(folders.count) empty folders")
-                }
-                .help(folders.map { Self.short($0.path) }.joined(separator: "\n"))
-                Spacer()
-                Text("Empty").foregroundStyle(.secondary)
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
             }
+            .help(folders.map { Self.short($0.path) }.joined(separator: "\n"))
         }
     }
 
