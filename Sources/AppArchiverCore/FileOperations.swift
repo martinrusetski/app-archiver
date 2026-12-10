@@ -101,7 +101,30 @@ public struct LocalFileOperations: FileOperations {
 
     public func place(_ source: String, at target: String, mtime: String?) throws {
         guard !Paths.exists(target) else { throw ArchiverError("\(target) already exists.") }
+        let missing = Self.missingFolders(above: target)
         try Restorer.place(source, at: target, mtime: mtime)
+        // As root, folders the restore had to create would belong to root, even in the user's
+        // home folder. Give them the owner and group of the folder they were created in.
+        if callerUID != nil { Self.matchOwner(of: missing) }
+    }
+
+    /// The folders above `target` that don't exist, nearest the existing one first.
+    static func missingFolders(above target: String) -> [String] {
+        var missing: [String] = []
+        var current = (target as NSString).deletingLastPathComponent
+        while !Paths.exists(current), current != "/" {
+            missing.insert(current, at: 0)
+            current = (current as NSString).deletingLastPathComponent
+        }
+        return missing
+    }
+
+    /// Gives each new folder the owner and group of the existing folder above the first one.
+    static func matchOwner(of created: [String]) {
+        guard let first = created.first else { return }
+        var st = stat()
+        guard lstat((first as NSString).deletingLastPathComponent, &st) == 0 else { return }
+        for folder in created { lchown(folder, st.st_uid, st.st_gid) }
     }
 
     public func moveAside(_ root: String, tag: String) throws -> UInt32 {

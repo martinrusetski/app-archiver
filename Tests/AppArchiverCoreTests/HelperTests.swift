@@ -231,3 +231,25 @@ extension NativeTests {
         #expect(!ProtectedData.contains("\(home)/Library/ContainersOld", home: home))
     }
 }
+
+@Suite struct MissingParentTests {
+    @Test func placingARootCreatesItsMissingFoldersWithTheOwnerAboveThem() throws {
+        let base = (NSTemporaryDirectory() as NSString).resolvingSymlinksInPath + "/apparchiver-parents-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        try FileManager.default.createDirectory(atPath: "\(base)/kept", withIntermediateDirectories: true)
+        try Data("save".utf8).write(to: URL(fileURLWithPath: "\(base)/source"))
+        let target = "\(base)/kept/Gone/Deeper/Save"
+
+        #expect(LocalFileOperations.missingFolders(above: target) == ["\(base)/kept/Gone", "\(base)/kept/Gone/Deeper"])
+        // The helper's operations, which match the new folders' owner to the folder above them.
+        try LocalFileOperations(callerUID: getuid()).place("\(base)/source", at: target, mtime: nil)
+
+        #expect(FileManager.default.fileExists(atPath: target))
+        var above = stat(), created = stat()
+        #expect(lstat("\(base)/kept", &above) == 0)
+        for folder in ["\(base)/kept/Gone", "\(base)/kept/Gone/Deeper"] {
+            #expect(lstat(folder, &created) == 0)
+            #expect(created.st_uid == above.st_uid && created.st_gid == above.st_gid)
+        }
+    }
+}
