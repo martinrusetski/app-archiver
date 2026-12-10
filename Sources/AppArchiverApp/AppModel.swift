@@ -70,7 +70,7 @@ final class AppModel {
         folderWatcher = FolderWatcher { [weak self] in
             guard let self else { return }
             // An archive being written or restored reloads the list when it finishes.
-            if let operation = self.operation, operation.outcome == nil { return }
+            if let operation = self.operation, operation.isRunning { return }
             Task { await self.reloadArchives() }
         }
         folderWatcher?.watch(archiveFolders)

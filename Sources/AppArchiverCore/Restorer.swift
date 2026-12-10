@@ -148,6 +148,9 @@ public enum Restorer {
                 report.notes.append("This archive has no manifest, so the unpacked files weren't checked.")
             }
 
+            // Past this point the restore can't stop: some files may already be in place.
+            try events.checkCancelled()
+            events.cancellable(false)
             events.step("Moving files into place")
             entry.state = .placing
             try journal.save(entry)
@@ -263,6 +266,7 @@ public enum Restorer {
                 }
             }
         } catch {
+            if reader.failure is OperationCancelled { throw OperationCancelled() }
             throw ArchiverError("Unpacking failed: \(reader.failure.map { "\($0)" } ?? "\(error)"). Nothing was put in place.")
         }
         guard reader.badParts.isEmpty else {

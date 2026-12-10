@@ -12,6 +12,8 @@ final class PartWriter: ArchiveByteStreamProtocol {
     /// The real error behind a failed write. The framework only reports a generic I/O error.
     private(set) var failure: Error?
     var onProgress: ((Int64) -> Void)?
+    /// Checked before each write. When it says stop, the write fails with OperationCancelled.
+    var isCancelled: () -> Bool = { false }
 
     private var file: FileDescriptor?
     private var currentName = ""
@@ -25,6 +27,7 @@ final class PartWriter: ArchiveByteStreamProtocol {
 
     func write(from buffer: UnsafeRawBufferPointer) throws -> Int {
         do {
+            if isCancelled() { throw OperationCancelled() }
             var offset = 0
             while offset < buffer.count {
                 if file == nil { try openNextPart() }
@@ -111,6 +114,7 @@ final class PartReader: ArchiveByteStreamProtocol {
 
     func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
         do {
+            if events.isCancelled() { throw OperationCancelled() }
             while index < parts.count {
                 if file == nil { try openPart() }
                 let count = try file!.read(into: buffer)

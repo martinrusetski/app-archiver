@@ -98,7 +98,25 @@ final class Output {
         lineOpen = false
     }
 
-    var events: Events { Events(step: { self.step($0) }, bytes: { self.bytes($0, $1) }) }
+    var events: Events {
+        Events(step: { self.step($0) }, bytes: { self.bytes($0, $1) }, isCancelled: { Interrupt.requested })
+    }
+}
+
+/// The first Ctrl-C stops the running archive, restore or check at its next safe point, which
+/// undoes what it did so far. A second one quits at once and leaves the journal for `recover`.
+enum Interrupt {
+    nonisolated(unsafe) private static var count: sig_atomic_t = 0
+    static var requested: Bool { count > 0 }
+
+    static func install() {
+        signal(SIGINT) { _ in
+            Interrupt.count += 1
+            if Interrupt.count > 1 { _exit(130) }
+            let message = "\nStopping. Press Ctrl-C again to quit at once.\n"
+            message.withCString { _ = write(STDERR_FILENO, $0, strlen($0)) }
+        }
+    }
 }
 
 func engine() throws -> ProfileEngine {
@@ -387,8 +405,12 @@ func run() throws {
     }
 }
 
+Interrupt.install()
+// Idle sleep would stop an archive or restore part way.
+let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "apparchiver")
 do {
     try run()
+    ProcessInfo.processInfo.endActivity(activity)
 } catch {
     FileHandle.standardError.write("\nError: \(error)\n".data(using: .utf8)!)
     exit(1)

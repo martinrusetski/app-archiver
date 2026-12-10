@@ -90,6 +90,10 @@ public enum Verifier {
                 try reader.drain()
             }
         } catch {
+            if reader.failure is OperationCancelled {
+                try? FileManager.default.removeItem(at: manifestTemp)
+                throw OperationCancelled()
+            }
             report.decodeError = reader.failure.map { "\($0)" } ?? "\(error)"
         }
         report.badParts = reader.badParts

@@ -2,7 +2,8 @@ import AppArchiverCore
 import AppKit
 import SwiftUI
 
-/// Progress while an operation runs, then its result.
+/// Progress while an operation runs, then its result. An operation on several items lists them
+/// with how each went.
 struct OperationSheet: View {
     let operation: Operation
 
@@ -11,14 +12,22 @@ struct OperationSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(operation.title).font(.title2.bold())
-            if let outcome = operation.outcome {
+            if operation.isBatch {
+                if operation.isRunning { progress } else { batchSummary }
+                JobList(operation: operation)
+            } else if let outcome = operation.outcome {
                 result(outcome)
             } else {
                 progress
             }
             HStack {
                 Spacer()
-                if !operation.isRunning {
+                if operation.isRunning {
+                    Button(operation.isCancelling ? "Stopping…" : "Cancel") { operation.cancel() }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(!operation.canCancel || operation.isCancelling)
+                        .help(operation.canCancel ? cancelHelp : "This step can't be stopped. It finishes in a moment.")
+                } else {
                     if case .archived(let result, _) = operation.outcome {
                         Button("Show in Finder") {
                             NSWorkspace.shared.activateFileViewerSelecting([result.package.url])
@@ -35,16 +44,29 @@ struct OperationSheet: View {
         .interactiveDismissDisabled(operation.isRunning)
     }
 
+    private var cancelHelp: String {
+        switch operation.kind {
+        case .archive: "Stop and remove the unfinished archive. The originals stay."
+        case .restore: "Stop before anything is put back."
+        case .check: "Stop checking."
+        }
+    }
+
     private var progress: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if operation.isBatch {
+                Text("\(operation.jobs[operation.current].name), \(operation.current + 1) of \(operation.jobs.count)")
+                    .font(.headline)
+            }
+            let step = operation.isCancelling ? "Stopping" : operation.step
             if let total = operation.totalBytes, total > 0 {
                 ProgressView(value: Double(min(operation.doneBytes, total)), total: Double(total))
-                Text("\(operation.step). \(Bytes.format(operation.doneBytes)) of \(Bytes.format(total)).")
+                Text("\(step). \(Bytes.format(operation.doneBytes)) of \(Bytes.format(total)).")
                     .foregroundStyle(.secondary)
             } else {
                 ProgressView()
                     .progressViewStyle(.linear)
-                Text(operation.doneBytes > 0 ? "\(operation.step). \(Bytes.format(operation.doneBytes)) written." : operation.step)
+                Text(operation.doneBytes > 0 ? "\(step). \(Bytes.format(operation.doneBytes)) written." : step)
                     .foregroundStyle(.secondary)
             }
             TimelineView(.periodic(from: operation.startedAt, by: 1)) { context in
@@ -53,11 +75,53 @@ struct OperationSheet: View {
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()
             }
-            Text(operation.isJournaled
-                 ? "Don't disconnect the drive or put the Mac to sleep until this finishes."
-                 : "Don't disconnect the drive until this finishes.")
+            Text("The Mac stays awake until this is done. Don't disconnect drives it uses.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    /// One line on how the whole batch went.
+    @ViewBuilder
+    private var batchSummary: some View {
+        let outcomes = operation.jobs.compactMap(\.outcome)
+        let succeeded = outcomes.filter(\.succeeded).count
+        let failed = outcomes.filter { if case .failed = $0 { true } else { false } }.count
+        let allGood = succeeded == operation.jobs.count
+        switch operation.kind {
+        case .archive:
+            ResultLine(symbol: allGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill", color: allGood ? .green : .orange,
+                       text: "Archived \(succeeded) of \(counted(operation.jobs.count, "app")).")
+            let freed = outcomes.reduce(Int64(0)) { if case .archived(_, let bytes) = $1 { $0 + bytes } else { $0 } }
+            let trash: [String] = outcomes.flatMap { outcome -> [String] in
+                if case .archived(let result, _) = outcome { return result.trashFolders }
+                return []
+            }
+            if !trash.isEmpty {
+                HStack {
+                    Text("Empty the Trash to free about \(Bytes.format(freed)).")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Show in Trash") {
+                        NSWorkspace.shared.activateFileViewerSelecting(Set(trash).sorted().map { URL(fileURLWithPath: $0) })
+                    }
+                    .controlSize(.small)
+                }
+            }
+        case .restore:
+            ResultLine(symbol: allGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill", color: allGood ? .green : .orange,
+                       text: "Restored \(succeeded) of \(counted(operation.jobs.count, "app")).")
+        case .check:
+            let damaged = outcomes.filter { if case .verified(let report) = $0 { !report.passed } else { false } }.count
+            if damaged > 0 {
+                ResultLine(symbol: "xmark.shield.fill", color: .red, text: "\(counted(damaged, "archive")) \(damaged == 1 ? "is" : "are") damaged.")
+            } else if allGood {
+                ResultLine(symbol: "checkmark.shield.fill", color: .green, text: "All \(counted(succeeded, "archive")) are intact.")
+            } else {
+                ResultLine(symbol: "exclamationmark.circle.fill", color: .orange,
+                           text: "\(succeeded) intact\(failed > 0 ? ", \(failed) couldn't be checked" : "").")
+            }
         }
     }
 
@@ -120,6 +184,9 @@ struct OperationSheet: View {
             }
             .frame(maxHeight: 160)
             details([("Took", duration)])
+        case .cancelled:
+            ResultLine(symbol: "stop.circle.fill", color: .secondary, text: "Cancelled.")
+            Text(cancelledNote(operation.kind)).foregroundStyle(.secondary)
         case .failed(let message):
             ResultLine(symbol: "xmark.octagon.fill", color: .red, text: "This didn't finish.")
             ScrollView {
@@ -144,6 +211,94 @@ struct OperationSheet: View {
                     Text(row.1).textSelection(.enabled).truncationMode(.middle).lineLimit(2)
                 }
             }
+        }
+    }
+}
+
+func cancelledNote(_ kind: Operation.Kind) -> String {
+    switch kind {
+    case .archive: "The unfinished archive was removed. The originals are untouched."
+    case .restore: "Nothing was put back."
+    case .check: "The check stopped before it finished."
+    }
+}
+
+/// Each item of a batch, with how it went. Failures and damaged archives open to show why.
+private struct JobList: View {
+    let operation: Operation
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(operation.jobs.enumerated()), id: \.element.id) { index, job in
+                    if let detail = detail(job.outcome) {
+                        DisclosureGroup {
+                            Text(detail)
+                                .font(.caption)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } label: {
+                            row(index, job)
+                        }
+                    } else {
+                        row(index, job)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxHeight: 220)
+    }
+
+    private func row(_ index: Int, _ job: Operation.Job) -> some View {
+        HStack(spacing: 8) {
+            status(index, job)
+                .frame(width: 16)
+            Text(job.name).lineLimit(1)
+            Spacer()
+            Text(label(index, job)).foregroundStyle(.secondary).font(.callout)
+        }
+    }
+
+    @ViewBuilder
+    private func status(_ index: Int, _ job: Operation.Job) -> some View {
+        switch job.outcome {
+        case nil:
+            if operation.isRunning && index == operation.current {
+                ProgressView().controlSize(.mini)
+            } else {
+                Image(systemName: "circle.dotted").foregroundStyle(.tertiary)
+            }
+        case .some(let outcome):
+            switch outcome {
+            case .verified(let report) where !report.passed:
+                Image(systemName: "xmark.shield.fill").foregroundStyle(.red)
+            case .failed:
+                Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+            case .cancelled:
+                Image(systemName: "stop.circle").foregroundStyle(.secondary)
+            default:
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            }
+        }
+    }
+
+    private func label(_ index: Int, _ job: Operation.Job) -> String {
+        switch job.outcome {
+        case nil: return operation.isRunning && index == operation.current ? "In progress" : "Waiting"
+        case .archived(let result, _)?: return Bytes.format(result.info.totals.archiveBytes)
+        case .restored?: return "Restored"
+        case .verified(let report)?: return report.passed ? "Intact" : "Damaged"
+        case .failed?: return "Failed"
+        case .cancelled?: return "Cancelled"
+        }
+    }
+
+    private func detail(_ outcome: Operation.Outcome?) -> String? {
+        switch outcome {
+        case .failed(let message)?: message
+        case .verified(let report)? where !report.passed: report.summary
+        default: nil
         }
     }
 }

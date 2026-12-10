@@ -114,6 +114,7 @@ extension ArchivePackage {
         var downloaded: [URL] = []
         defer { for item in downloaded.reversed() { try? provider.evict(item) } }
         while let item = items.first {
+            try events.checkCancelled()
             items.removeFirst()
             events.step("Downloading \(item.path == url.path ? "the archive" : item.lastPathComponent)")
             try provider.materialize(item)
@@ -123,6 +124,7 @@ extension ArchivePackage {
                 items.insert(contentsOf: ArchivePackage(url: item).datalessItems().filter { $0 != item }, at: 0)
             }
         }
+        try events.checkCancelled()
         return try body()
     }
 }

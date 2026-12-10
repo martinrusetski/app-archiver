@@ -20,13 +20,25 @@ public struct Events {
     public var step: (String) -> Void
     /// Bytes done so far, and the total if known.
     public var bytes: (Int64, Int64?) -> Void
+    /// Asked at points where the operation can stop and undo what it did so far.
+    public var isCancelled: () -> Bool
+    /// Told false once the operation is past the last point it can stop, such as when it starts
+    /// moving originals to the Trash.
+    public var cancellable: (Bool) -> Void
 
-    public init(step: @escaping (String) -> Void = { _ in }, bytes: @escaping (Int64, Int64?) -> Void = { _, _ in }) {
+    public init(step: @escaping (String) -> Void = { _ in }, bytes: @escaping (Int64, Int64?) -> Void = { _, _ in },
+                isCancelled: @escaping () -> Bool = { false }, cancellable: @escaping (Bool) -> Void = { _ in }) {
         self.step = step
         self.bytes = bytes
+        self.isCancelled = isCancelled
+        self.cancellable = cancellable
     }
 
     public static var none: Events { Events() }
+
+    func checkCancelled() throws {
+        if isCancelled() { throw OperationCancelled() }
+    }
 }
 
 public struct ArchiveOptions: Sendable {
@@ -115,11 +127,19 @@ public enum Archiver {
         entry.launchAgents = loadedAgents
         try journal.save(entry)
 
+        // Stopping before the originals are touched removes the unfinished archive.
+        func abandon() -> OperationCancelled {
+            try? Deleter.remove(package.url.path)
+            journal.finish(entry)
+            return OperationCancelled()
+        }
+
         try FileManager.default.createDirectory(at: package.dataURL, withIntermediateDirectories: true)
 
         events.step("Writing \(package.url.lastPathComponent)")
         let writer = PartWriter(folder: package.dataURL, partSize: partSize)
         writer.onProgress = { events.bytes($0, nil) }
+        writer.isCancelled = events.isCancelled
         do {
             try ArchiveByteStream.withStream(wrapping: writer) { raw in
                 try ArchiveByteStream.withCompressionStream(
@@ -144,6 +164,7 @@ public enum Archiver {
             }
             try writer.close()
         } catch {
+            if writer.failure is OperationCancelled || events.isCancelled() { throw abandon() }
             let reason = writer.failure.map { "\($0)" } ?? "\(error)"
             throw ArchiverError("Writing the archive failed: \(reason). The unfinished archive is at \(package.url.path); run `apparchiver recover` to remove it.")
         }
@@ -180,7 +201,12 @@ public enum Archiver {
         entry.state = .verifying
         try journal.save(entry)
         events.step("Reading the archive back and checking it")
-        let report = try Verifier.verify(package, info: info, writeManifest: true, compareWithDisk: true, events: events)
+        let report: VerifyReport
+        do {
+            report = try Verifier.verify(package, info: info, writeManifest: true, compareWithDisk: true, events: events)
+        } catch is OperationCancelled {
+            throw abandon()
+        }
         guard report.passed else {
             journal.finish(entry)
             throw ArchiverError("The archive didn't pass verification, so nothing was deleted. It stays at \(package.url.path), marked unverified.\n\(report.summary)")
@@ -191,6 +217,9 @@ public enum Archiver {
         try package.writeInfo(info)
         entry.state = .verified
         try journal.save(entry)
+
+        if events.isCancelled() { throw abandon() }
+        events.cancellable(false)
 
         var deleted: [String] = []
         var trashed: [String] = []

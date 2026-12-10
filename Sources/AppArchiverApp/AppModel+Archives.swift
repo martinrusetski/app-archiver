@@ -7,66 +7,86 @@ extension AppModel {
         pendingRecovery = journal.pending()
     }
 
-    func archive(_ plan: Plan, options: ArchiveOptions) {
-        let operation = Operation(title: "Archiving \(plan.item.name)")
-        self.operation = operation
-        let path = plan.item.path
+    /// Archives each plan in turn, all to the same folder with the same options.
+    func archive(_ plans: [Plan], options: ArchiveOptions) {
         try? library.addFolder(options.destination.path)
         let journal = journal
-        let relay = ProgressRelay(operation: operation)
-        Task.detached {
-            let outcome: Operation.Outcome
+        run(Operation(.archive, names: plans.map(\.item.name))) { index, events in
+            let plan = plans[index]
             do {
-                let result = try Archiver.archive(plan, options: options, journal: journal, events: relay.events)
-                outcome = .archived(result, freedBytes: result.deletedRoots.isEmpty ? 0 : plan.freedBytes)
+                let result = try Archiver.archive(plan, options: options, journal: journal, events: events)
+                return .archived(result, freedBytes: result.deletedRoots.isEmpty ? 0 : plan.freedBytes)
             } catch {
-                outcome = .failed("\(error)")
+                return Operation.Outcome(error)
             }
-            var deleted = false
-            if case .archived(let result, _) = outcome { deleted = result.deletedRoots.contains { Paths.isInside(path, $0) } }
-            await self.finish(operation, outcome, removing: deleted ? path : nil)
+        } finished: { model, index, outcome in
+            // An app whose originals went to the Trash leaves the list now, not when the refresh finishes.
+            guard case .archived(let result, _) = outcome else { return }
+            let path = plans[index].item.path
+            if result.deletedRoots.contains(where: { Paths.isInside(path, $0) }) {
+                model.installed.removeAll { $0.id == path }
+            }
+            // Show the new archive in the app's row now, not after the slow look at installed items.
+            await model.reloadArchives()
         }
     }
 
     func restore(_ entry: LibraryEntry, skipExisting: Bool) {
-        let operation = Operation(title: "Restoring \(entry.info.item.name)")
-        self.operation = operation
         let journal = journal
-        let relay = ProgressRelay(operation: operation)
         let package = ArchivePackage(url: URL(fileURLWithPath: entry.path))
-        Task.detached {
-            let outcome: Operation.Outcome
+        run(Operation(.restore, names: [entry.info.item.name])) { _, events in
             do {
-                let report = try Restorer.restore(package, options: RestoreOptions(skipExisting: skipExisting),
-                                                  journal: journal, events: relay.events)
-                outcome = .restored(report)
+                return .restored(try Restorer.restore(package, options: RestoreOptions(skipExisting: skipExisting),
+                                                      journal: journal, events: events))
             } catch {
-                outcome = .failed("\(error)")
+                return Operation.Outcome(error)
             }
-            await self.finish(operation, outcome)
         }
     }
 
-    func verify(_ entry: LibraryEntry) {
-        let operation = Operation(title: "Checking \(entry.info.item.name)", isJournaled: false)
-        self.operation = operation
-        let relay = ProgressRelay(operation: operation)
-        let package = ArchivePackage(url: URL(fileURLWithPath: entry.path))
-        Task.detached {
-            let outcome: Operation.Outcome
+    /// Reads each archive back and checks every part and file.
+    func verify(_ entries: [LibraryEntry]) {
+        let packages = entries.map { ArchivePackage(url: URL(fileURLWithPath: $0.path)) }
+        run(Operation(.check, names: entries.map(\.info.item.name))) { index, events in
+            let package = packages[index]
             do {
                 // What a sync service removed from this Mac is downloaded for the check and removed again after.
-                let report = try package.whileDownloaded(events: relay.events) {
-                    relay.events.step("Reading every part back and checking every file")
+                return .verified(try package.whileDownloaded(events: events) {
+                    events.step("Reading every part back and checking every file")
                     let info = try package.readInfo()
-                    return try Verifier.verify(package, info: info, writeManifest: false, compareWithDisk: false,
-                                               events: relay.events)
-                }
-                outcome = .verified(report)
+                    return try Verifier.verify(package, info: info, writeManifest: false, compareWithDisk: false, events: events)
+                })
             } catch {
-                outcome = .failed("\(error)")
+                return Operation.Outcome(error)
             }
-            await self.finish(operation, outcome)
+        }
+    }
+
+    /// Shows the operation and runs its jobs one after another, away from the main thread. After
+    /// the user cancels, the running job stops and the rest are marked cancelled without starting.
+    /// `finished` runs on the main thread after each job.
+    private func run(
+        _ operation: Operation,
+        _ job: @escaping @Sendable (Int, Events) -> Operation.Outcome,
+        finished: @escaping @MainActor (AppModel, Int, Operation.Outcome) async -> Void = { _, _, _ in }
+    ) {
+        self.operation = operation
+        let relay = ProgressRelay(operation: operation)
+        let flag = operation.cancelFlag
+        let count = operation.jobs.count
+        Task.detached {
+            for index in 0..<count {
+                if flag.isSet {
+                    await MainActor.run { operation.jobs[index].outcome = .cancelled }
+                    continue
+                }
+                await MainActor.run { operation.startJob(index) }
+                let outcome = job(index, relay.events)
+                await self.settle()
+                await MainActor.run { operation.jobs[index].outcome = outcome }
+                await finished(self, index, outcome)
+            }
+            await self.finish(operation)
         }
     }
 
@@ -146,17 +166,13 @@ extension AppModel {
         await addArchiveFolder(url.deletingLastPathComponent().path)
     }
 
-    /// `removing` is an item whose originals were deleted: it leaves the list now rather than when the refresh finishes.
-    func finish(_ operation: Operation, _ outcome: Operation.Outcome, removing path: String? = nil) async {
-        // Let queued progress updates land before the result replaces them.
+    /// Lets queued progress updates land before a result replaces them.
+    private func settle() async {
         await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
-        operation.outcome = outcome
-        operation.finishedAt = Date()
-        if let path {
-            installed.removeAll { $0.id == path }
-            // Show the new archive in the app's row now, not after the slow look at installed items.
-            await reloadArchives()
-        }
+    }
+
+    private func finish(_ operation: Operation) async {
+        operation.finish()
         checkRecovery()
         await refresh()
     }

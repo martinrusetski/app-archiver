@@ -7,6 +7,12 @@ public struct ArchiverError: Error, CustomStringConvertible, Equatable {
     public init(_ description: String) { self.description = description }
 }
 
+/// The user stopped the operation. What it did so far was undone.
+public struct OperationCancelled: Error, CustomStringConvertible, Equatable {
+    public init() {}
+    public var description: String { "Cancelled." }
+}
+
 public enum Bytes {
     /// "1.2 GB" style formatting with decimal units, the same as Finder.
     public static func format(_ count: Int64) -> String {

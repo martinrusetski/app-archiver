@@ -314,6 +314,6 @@ struct ReviewSheet: View {
         let options = ArchiveOptions(destination: URL(fileURLWithPath: destination), compression: compression,
                                      deleteOriginals: deleteOriginals && blockedDeletes.isEmpty)
         dismiss()
-        model.archive(plan, options: options)
+        model.archive([plan], options: options)
     }
 }

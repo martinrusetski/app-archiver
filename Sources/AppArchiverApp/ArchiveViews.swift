@@ -64,7 +64,7 @@ struct ArchiveMenuItems: View {
     var body: some View {
         let usable = model.isUsable(entry)
         Button("Restore…") { model.restoreRequest = entry }.disabled(!usable)
-        Button("Check") { model.verify(entry) }.disabled(!usable)
+        Button("Check") { model.verify([entry]) }.disabled(!usable)
         Button("Show Archive in Finder") {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.path)])
         }
