@@ -74,7 +74,7 @@ extension NativeTests {
 
     @Test func bundledFamiliesLoad() throws {
         let families = try Family.bundled()
-        #expect(Set(families.map(\.id)) == ["adobe", "bluestacks", "davinci-resolve", "microsoft-office", "playcover"])
+        #expect(Set(families.map(\.id)) == ["adobe", "bluestacks", "davinci-resolve", "microsoft-office", "playcover", "steam"])
         let item = Item(name: "Adobe Photoshop 2026", path: "/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app",
                         profile: try ProfileEngine.bundledProfiles().first { $0.id == "native" }!,
                         bundleIdentifier: "com.adobe.Photoshop", version: "27.8.0")

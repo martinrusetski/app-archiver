@@ -87,40 +87,56 @@ struct OperationSheet: View {
         let outcomes = operation.jobs.compactMap(\.outcome)
         let succeeded = outcomes.filter(\.succeeded).count
         let failed = outcomes.filter { if case .failed = $0 { true } else { false } }.count
-        let allGood = succeeded == operation.jobs.count
-        switch operation.kind {
-        case .archive:
-            ResultLine(symbol: allGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill", color: allGood ? .green : .orange,
-                       text: "Archived \(succeeded) of \(counted(operation.jobs.count, "app")).")
-            let freed = outcomes.reduce(Int64(0)) { if case .archived(_, let bytes) = $1 { $0 + bytes } else { $0 } }
-            let trash: [String] = outcomes.flatMap { outcome -> [String] in
-                if case .archived(let result, _) = outcome { return result.trashFolders }
-                return []
-            }
-            if !trash.isEmpty {
-                HStack {
-                    Text("Empty the Trash to free about \(Bytes.format(freed)).")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Show in Trash") {
-                        NSWorkspace.shared.activateFileViewerSelecting(Set(trash).sorted().map { URL(fileURLWithPath: $0) })
-                    }
-                    .controlSize(.small)
+        let cancelled = outcomes.filter { if case .cancelled = $0 { true } else { false } }.count
+        let damaged = outcomes.filter { if case .verified(let report) = $0 { !report.passed } else { false } }.count
+        let total = operation.jobs.count
+        if cancelled == total {
+            ResultLine(symbol: "stop.circle.fill", color: .secondary, text: "Cancelled.")
+            Text(cancelledNote(operation.kind)).foregroundStyle(.secondary)
+        } else {
+            let others = [failed > 0 ? "\(failed) failed" : nil, cancelled > 0 ? "\(cancelled) cancelled" : nil].compactMap { $0 }
+            let rest = others.isEmpty ? "" : " " + others.joined(separator: ", ").capitalizedFirst + "."
+            switch operation.kind {
+            case .archive:
+                ResultLine(symbol: succeeded == total ? "checkmark.circle.fill" : "exclamationmark.circle.fill",
+                           color: succeeded == total ? .green : .orange,
+                           text: "Archived \(succeeded) of \(counted(total, "app")).\(rest)")
+                trashNote(outcomes)
+            case .restore:
+                ResultLine(symbol: succeeded == total ? "checkmark.circle.fill" : "exclamationmark.circle.fill",
+                           color: succeeded == total ? .green : .orange,
+                           text: "Restored \(succeeded) of \(counted(total, "app")).\(rest)")
+            case .check:
+                if damaged > 0 {
+                    ResultLine(symbol: "xmark.shield.fill", color: .red,
+                               text: "\(counted(damaged, "archive")) \(damaged == 1 ? "is" : "are") damaged.\(rest)")
+                } else if succeeded == total {
+                    ResultLine(symbol: "checkmark.shield.fill", color: .green, text: "All \(counted(total, "archive")) are intact.")
+                } else {
+                    ResultLine(symbol: "exclamationmark.circle.fill", color: .orange, text: "\(succeeded) intact.\(rest)")
                 }
             }
-        case .restore:
-            ResultLine(symbol: allGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill", color: allGood ? .green : .orange,
-                       text: "Restored \(succeeded) of \(counted(operation.jobs.count, "app")).")
-        case .check:
-            let damaged = outcomes.filter { if case .verified(let report) = $0 { !report.passed } else { false } }.count
-            if damaged > 0 {
-                ResultLine(symbol: "xmark.shield.fill", color: .red, text: "\(counted(damaged, "archive")) \(damaged == 1 ? "is" : "are") damaged.")
-            } else if allGood {
-                ResultLine(symbol: "checkmark.shield.fill", color: .green, text: "All \(counted(succeeded, "archive")) are intact.")
-            } else {
-                ResultLine(symbol: "exclamationmark.circle.fill", color: .orange,
-                           text: "\(succeeded) intact\(failed > 0 ? ", \(failed) couldn't be checked" : "").")
+        }
+    }
+
+    /// For archives whose originals went to the Trash: how much emptying it frees.
+    @ViewBuilder
+    private func trashNote(_ outcomes: [Operation.Outcome]) -> some View {
+        let freed = outcomes.reduce(Int64(0)) { if case .archived(_, let bytes) = $1 { $0 + bytes } else { $0 } }
+        let trash: [String] = outcomes.flatMap { outcome -> [String] in
+            if case .archived(let result, _) = outcome { return result.trashFolders }
+            return []
+        }
+        if !trash.isEmpty {
+            HStack {
+                Text("Empty the Trash to free about \(Bytes.format(freed)).")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Show in Trash") {
+                    NSWorkspace.shared.activateFileViewerSelecting(Set(trash).sorted().map { URL(fileURLWithPath: $0) })
+                }
+                .controlSize(.small)
             }
         }
     }
@@ -213,6 +229,11 @@ struct OperationSheet: View {
             }
         }
     }
+}
+
+extension String {
+    /// "2 failed" -> "2 failed", "failed" -> "Failed".
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
 func cancelledNote(_ kind: Operation.Kind) -> String {

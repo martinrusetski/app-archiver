@@ -103,14 +103,14 @@ public enum Restorer {
             try Privileges.operations(admin: adminRoots.contains(root), for: "Restoring \(root)")
         }
 
-        let staging = try makeStagingFolder(prefix: options.rootPrefix, id: UUID().uuidString)
+        // A root on a drive that isn't connected would be put in an empty folder of the drive's
+        // name in /Volumes, on this Mac's disk, instead.
         for root in toPlace {
-            let parent = Paths.existingAncestor(of: (target(for: root, prefix: options.rootPrefix) as NSString).deletingLastPathComponent)
-            guard Paths.device(of: parent) == Paths.device(of: staging) else {
-                try? Deleter.remove(staging)
-                throw ArchiverError("\(root) is on a different volume from the staging folder. Restoring to other volumes isn't supported yet.")
+            if let drive = volume(of: target(for: root, prefix: options.rootPrefix)), !Library.isReachable(drive) {
+                throw ArchiverError("\(root) is on \((drive as NSString).lastPathComponent), which isn't connected. Connect it and try again.")
             }
         }
+        let staging = try makeStagingFolder(prefix: options.rootPrefix, id: UUID().uuidString)
         let needed = info.totals.allocatedBytes + package.downloadSpaceNeeded(info)
         if let free = try? URL(fileURLWithPath: staging).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
             .volumeAvailableCapacityForImportantUsage, free < needed {
@@ -148,6 +148,14 @@ public enum Restorer {
                 report.notes.append("This archive has no manifest, so the unpacked files weren't checked.")
             }
 
+            // Roots on another drive are copied there from the staging folder, so that drive needs room for them.
+            for (drive, bytes) in otherVolumeSizes(toPlace, staging: staging, prefix: options.rootPrefix) {
+                if let free = try? URL(fileURLWithPath: drive).resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
+                   Int64(free) < bytes {
+                    throw ArchiverError("Restoring needs \(Bytes.format(bytes)) on \((drive as NSString).lastPathComponent) but only \(Bytes.format(Int64(free))) is free.")
+                }
+            }
+
             // Past this point the restore can't stop: some files may already be in place.
             try events.checkCancelled()
             events.cancellable(false)
@@ -178,6 +186,30 @@ public enum Restorer {
             report.notes += runPostRestore(info.postRestore, roots: toPlace, launchAgents: info.launchAgents ?? [])
         }
         return report
+    }
+
+    /// The /Volumes/<name> folder `path` is on, or nil when it's on this Mac's own disk.
+    static func volume(of path: String) -> String? {
+        let parts = Paths.normalize(path).split(separator: "/")
+        guard parts.count >= 2, parts[0] == "Volumes" else { return nil }
+        return "/Volumes/\(parts[1])"
+    }
+
+    /// What the staged copy of each root on a volume other than the staging folder's takes, by
+    /// the folder that exists nearest the root on that volume.
+    static func otherVolumeSizes(_ roots: [String], staging: String, prefix: String?) -> [String: Int64] {
+        var sizes: [String: Int64] = [:]
+        for root in roots {
+            let parent = Paths.existingAncestor(of: (target(for: root, prefix: prefix) as NSString).deletingLastPathComponent)
+            guard Paths.device(of: parent) != Paths.device(of: staging) else { continue }
+            var bytes: Int64 = 0
+            Planner.walk((staging as NSString).appendingPathComponent(Paths.relativeToRoot(root))) { _, st in
+                bytes += Int64(st.st_blocks) * 512
+            }
+            let key = volume(of: parent) ?? parent
+            sizes[key, default: 0] += bytes
+        }
+        return sizes
     }
 
     static let provenance = "com.apple.provenance"
@@ -288,11 +320,16 @@ public enum Restorer {
         if lockedFlags != 0 { lchflags(source, st.st_flags & ~lockedFlags) }
         if needsWrite { chmod(source, (st.st_mode & 0o7777) | S_IWUSR) }
 
-        guard rename(source, target) == 0 else {
-            let message = String(cString: strerror(errno))
-            if needsWrite { chmod(source, st.st_mode & 0o7777) }
-            if lockedFlags != 0 { lchflags(source, st.st_flags) }
-            throw ArchiverError("Couldn't move \(target) into place: \(message)")
+        if rename(source, target) != 0 {
+            let code = errno
+            do {
+                guard code == EXDEV else { throw ArchiverError(String(cString: strerror(code))) }
+                try copyAcrossVolumes(source, to: target)
+            } catch {
+                if needsWrite { chmod(source, st.st_mode & 0o7777) }
+                if lockedFlags != 0 { lchflags(source, st.st_flags) }
+                throw ArchiverError("Couldn't move \(target) into place: \(error)")
+            }
         }
         if needsWrite { chmod(target, st.st_mode & 0o7777) }
         // Moving a folder can touch its modification time. Put the archived one back.
@@ -301,6 +338,35 @@ public enum Restorer {
             utimensat(AT_FDCWD, target, &times, AT_SYMLINK_NOFOLLOW)
         }
         if lockedFlags != 0 { lchflags(target, st.st_flags) }
+    }
+
+    /// Prefix of the copy made next to a root on another volume before it's renamed into place.
+    static let placingPrefix = ".apparchiver-placing-"
+
+    /// Moves `source` to `target` on another volume. Apple Archive copies it into a folder next
+    /// to the target, the same way a restore unpacks, so it keeps everything the archive did:
+    /// attributes, ACLs, flags, hard links and, as root, owners. Then the copy is renamed into
+    /// place and the source deleted. A copy left by an interrupted try is replaced.
+    static func copyAcrossVolumes(_ source: String, to target: String) throws {
+        let folder = (target as NSString).deletingLastPathComponent
+        let name = (source as NSString).lastPathComponent
+        let holder = (folder as NSString).appendingPathComponent(placingPrefix + (target as NSString).lastPathComponent)
+        if Paths.exists(holder) { try Deleter.remove(holder) }
+        try FileManager.default.createDirectory(atPath: holder, withIntermediateDirectories: false)
+        do {
+            try ArchiveStream.withExtractStream(extractingTo: FilePath(holder), flags: [.ignoreOperationNotPermitted]) { extractor in
+                try Records.writeRoots([name], base: (source as NSString).deletingLastPathComponent, to: extractor,
+                                       keySet: Keys.archiveSet, flags: [])
+            }
+            guard rename((holder as NSString).appendingPathComponent(name), target) == 0 else {
+                throw ArchiverError(String(cString: strerror(errno)))
+            }
+        } catch {
+            try? Deleter.remove(holder)
+            throw ArchiverError("Copying to the other drive failed: \(error)")
+        }
+        try Deleter.remove(holder)
+        try Deleter.remove(source)
     }
 
     static func timespec(_ text: String) -> Darwin.timespec? {

@@ -196,7 +196,7 @@ public enum HelperInfo {
     public static let appIdentifier = "app.apparchiver.AppArchiver"
     public static let cliIdentifier = "app.apparchiver.cli"
     /// Changes when the XPC interface changes, so an old helper isn't used by a newer app.
-    public static let version = 3
+    public static let version = 4
 
     /// The developer team ID in this process's code signature.
     public static func currentTeamIdentifier() -> String? {

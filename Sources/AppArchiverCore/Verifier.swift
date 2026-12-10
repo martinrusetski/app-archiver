@@ -9,19 +9,25 @@ public struct VerifyReport: Sendable {
     public var corruptEntries: [String] = []
     /// Set when the archive couldn't be decoded at all.
     public var decodeError: String?
+    /// Roots the archive should hold but doesn't.
+    public var missingRoots: [String] = []
     public var entries = 0
     /// Differences between the archive and the originals on disk. Empty if not compared.
     public var diskDifferences: [Difference] = []
     public var comparedWithDisk = false
 
     public var passed: Bool {
-        badParts.isEmpty && corruptEntries.isEmpty && decodeError == nil && diskDifferences.isEmpty
+        badParts.isEmpty && corruptEntries.isEmpty && decodeError == nil && diskDifferences.isEmpty && missingRoots.isEmpty
     }
 
     public var summary: String {
         var lines: [String] = []
         if let decodeError { lines.append("The archive couldn't be read: \(decodeError)") }
         if !badParts.isEmpty { lines.append("Damaged parts: \(badParts.joined(separator: ", "))") }
+        if !missingRoots.isEmpty {
+            lines.append("Missing from the archive:")
+            lines += missingRoots.prefix(20).map { "  \($0)" }
+        }
         if !corruptEntries.isEmpty {
             lines.append("Entries whose data doesn't match its hash:")
             lines += corruptEntries.prefix(20).map { "  /\($0)" }
@@ -98,6 +104,10 @@ public enum Verifier {
         }
         report.badParts = reader.badParts
         report.entries = records.count
+        if report.decodeError == nil {
+            let paths = Set(records.map(\.path))
+            report.missingRoots = info.roots.filter { !paths.contains(Paths.relativeToRoot($0)) }
+        }
 
         if writeManifest {
             if report.decodeError == nil {

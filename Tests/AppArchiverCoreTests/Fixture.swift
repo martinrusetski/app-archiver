@@ -20,9 +20,10 @@ final class Fixture {
     let destination: String
     let journal: Journal
 
-    init() throws {
+    /// `folder` is where the fixture goes, such as a mounted disk image. The temporary folder by default.
+    init(in folder: String? = nil) throws {
         _ = TestTrash.folder
-        let temp = realPath(NSTemporaryDirectory())
+        let temp = folder ?? realPath(NSTemporaryDirectory())
         base = (temp as NSString).appendingPathComponent("apparchiver-tests-\(UUID().uuidString)")
         itemRoot = "\(base)/orig/Item"
         saveFile = "\(base)/orig/Saves/slot1.sav"

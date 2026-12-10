@@ -195,9 +195,14 @@ enum Records {
                     return .ok
                 }
             },
-            flags: flags
+            // Without this, Apple Archive stops at a mount point and leaves out roots on another
+            // drive, such as an app in /Volumes/Games, without an error.
+            flags: flags.union(crossVolumeBoundaries)
         )
     }
+
+    /// AA_FLAG_CROSS_VOLUME_BOUNDARIES, which the Swift overlay doesn't name.
+    static let crossVolumeBoundaries = ArchiveFlags(rawValue: 1 << 6)
 
     /// Records for files on disk, scanned the same way the archiver reads them.
     /// `relativeRoots` are relative to `base`. `operations` reads the files: this process, or the helper.
