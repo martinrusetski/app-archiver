@@ -78,10 +78,7 @@ struct BatchReviewSheet: View {
                 .frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Archive \(counted(items.count, "App"))").font(.title2.bold())
-                Text(entries.contains { !$0.isChecked }
-                     ? "Checking what belongs to each app"
-                     : "\(counted(ready.count, "app")) ready · \(Bytes.format(ready.compactMap(\.plan).map(\.allocatedBytes).reduce(0, +))) on disk")
-                    .foregroundStyle(.secondary)
+                Text(headerNote).foregroundStyle(.secondary)
             }
             Spacer()
         }
@@ -167,7 +164,15 @@ struct BatchReviewSheet: View {
         entries.contains { !$0.isChecked } ? nil : ready.compactMap(\.plan).map(\.logicalBytes).reduce(0, +)
     }
 
+    private var headerNote: String {
+        if entries.contains(where: { !$0.isChecked }) { return "Checking what belongs to each app" }
+        if ready.isEmpty { return "None of them can be archived right now." }
+        let bytes = ready.compactMap(\.plan).map(\.allocatedBytes).reduce(0, +)
+        return "\(counted(ready.count, "app")) ready · \(Bytes.format(bytes)) on disk"
+    }
+
     private var startTitle: String {
+        if ready.isEmpty { return "Archive" }
         let count = counted(ready.count, "App")
         return deletingCount > 0 ? "Archive \(count) and Move to Trash…" : "Archive \(count)"
     }

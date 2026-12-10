@@ -16,5 +16,6 @@ let package = Package(
         .executableTarget(name: "AppArchiverApp", dependencies: ["AppArchiverCore"]),
         .executableTarget(name: "AppArchiverHelper", dependencies: ["AppArchiverCore"]),
         .testTarget(name: "AppArchiverCoreTests", dependencies: ["AppArchiverCore"]),
+        .testTarget(name: "AppArchiverAppTests", dependencies: ["AppArchiverApp", "AppArchiverCore"]),
     ]
 )

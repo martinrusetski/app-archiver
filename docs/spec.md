@@ -15,12 +15,12 @@ App Archiver moves an app and everything that belongs to it into one archive in 
 - Sikarugir wrappers.
 - CrossOver bottles, which can be 20 GB or more.
 - Native macOS apps, including big ones that install files under `/Library`: Adobe apps, Microsoft Office, DaVinci Resolve, BlueStacks.
+- Steam games, with Steam's record that they're installed and their Workshop items, so Steam doesn't download them again.
 - Destinations: any folder, including one on an external drive or one a sync service such as iCloud Drive, Dropbox or Google Drive keeps. A default folder is set in Settings; each archive can go elsewhere.
 - Restore on the same Mac, under the same user account, at the original paths.
 
 ### Out of scope
 
-- Steam games. Steam re-downloads them.
 - Restoring to another Mac or another user account. The archive format records enough to add this later, but v1 doesn't rewrite paths.
 - Anything specific to licence activation or activation tools. Files that hold licence state are archived like any other file. If activation also depends on something outside the archived files, the user activates again after restore.
 - Keychain items. macOS doesn't let a third-party app export other apps' Keychain items without a prompt per item.
@@ -57,7 +57,7 @@ App Archiver moves an app and everything that belongs to it into one archive in 
    - Identical file there: skip.
    - Shared path with a newer file there: keep the newer file. This is the normal case when a shared Adobe component was updated by another app.
    - Different file there that isn't shared: ask, with "keep existing" as the default.
-4. The app extracts into a staging folder on the same volume as the target, verifies it against the manifest, then moves each top-level path into place with a rename. A rename on the same volume costs no extra space and is close to atomic.
+4. The app extracts into a staging folder, verifies it against the manifest, then moves each top-level path into place with a rename. A rename on the same volume costs no extra space and is close to atomic. A root on another drive, such as an app in `/Volumes/Games`, is copied there with Apple Archive into a hidden folder next to its target and then renamed into place, so it keeps everything the archive did. Before anything moves, the app checks that each such drive is connected and has room for its roots. A root on a drive that isn't connected stops the restore, since it would otherwise land in an empty folder of the drive's name in `/Volumes`.
 5. Post-restore steps run (see Post-restore steps).
 6. The app reports what it restored and lists any attribute it couldn't set.
 7. The user chooses whether to keep the archive or delete it. Keeping it is the default.
@@ -65,6 +65,8 @@ App Archiver moves an app and everything that belongs to it into one archive in 
 ### Library
 
 A list of archives with item name, icon, original size, archive size, date, destination, and whether the archive is available right now (its drive is connected). From here the user can restore, verify, reveal in Finder, or delete an archive.
+
+Check All Archives checks every available archive, the longest unchecked first. Each check's date and result go in `Library.json`, keyed by archive ID, so a check never writes into the archive (which may sit in a synced folder). An archive whose last check failed shows as damaged and doesn't count as intact. An app's older archives are the ones older than its newest intact archive; Move Older Archives to Trash moves them to the Trash after one confirmation that names their total size.
 
 ## Discovery
 
@@ -110,7 +112,7 @@ A path another installed item uses is marked shared in whichever category it's i
 
 Two kinds of JSON files ship with the app, so adding one doesn't need a code change.
 
-An item profile (`Profiles/*.json`) says what an item is and where to find it: Sikarugir wrappers, CrossOver bottles, PlayCover games, and ordinary apps (`native`, the fallback). It has `searchRoots` and `searchDepth` (the scan doesn't look inside `.app`, `.bundle`, `.framework` and other bundles), `match.requiredPaths`, `include` and `optionalInclude` path patterns (`{item}`, `{name}`, `{home}`, `{bundleID}`; a pattern that needs a bundle ID the item lacks is skipped), `nameFromBundle` for bundles named after their bundle ID, which take the app's display name instead, `expectedExternalLinks`, `warnings` and `postRestore` steps.
+An item profile (`Profiles/*.json`) says what an item is and where to find it: Sikarugir wrappers, CrossOver bottles, PlayCover games, and ordinary apps (`native`, the fallback). It has `searchRoots` and `searchDepth` (the scan doesn't look inside `.app`, `.bundle`, `.framework` and other bundles), `match.requiredPaths`, `include` and `optionalInclude` path patterns (`{item}`, `{name}`, `{home}`, `{bundleID}`, `{appID}` for Steam games; a pattern that needs a value the item lacks is skipped), `nameFromBundle` for bundles named after their bundle ID, which take the app's display name instead, `expectedExternalLinks`, `warnings` and `postRestore` steps.
 
 A family (`Profiles/Families/*.json`) adds to the generic scanner for a vendor's big apps, whose layout it can't work out alone. A family has:
 
@@ -135,6 +137,10 @@ Profiles for v1. Each family was checked against the installs on the development
 - The bundle is ad-hoc signed and the wrapper changes files inside itself while running, so the signature won't match the contents anyway. The archiver doesn't try to fix or re-check signatures.
 
 **CrossOver bottle.** Matches folders in `~/Library/Application Support/CrossOver/Bottles/` that contain `cxbottle.conf`. The path set is the bottle folder, plus launcher apps in `~/Applications/CrossOver/<bottle name>/` if they exist. CrossOver itself and its preferences are not part of a bottle's path set. Post-restore: if CrossOver is running, ask the user to quit and reopen it so it picks up the bottle.
+
+**Steam game** (`steam.json`). Matches folders in `steamapps/common` of each Steam library that `libraryfolders.vdf` lists, external drives included. The game's `appmanifest_<appid>.acf` (found by its `installdir`) gives its name, app ID and when it was last played; the folder's own app gives the bundle ID and icon, which the generic scanner uses to find saves in `~/Library`. The path set is the game folder, its manifest, and its Workshop items and their manifest, so Steam sees it as installed after a restore. A folder without a manifest, left behind by an uninstalled game, is archived on its own. Steam's own folders (`Steamworks Shared`, `Steam Controller Configs`) aren't games. Saves Steam Cloud keeps aren't archived. Checked on the development Mac on 2026-12-10 with Factorio, NEEDY GIRL OVERDOSE and leftover folders.
+
+**Steam** (`Families/steam.json`). Steam itself leaves `~/Library/Application Support/Steam`, which holds every game, and lists its own parts there by name: the client, settings, `userdata` and caches. Without this the games would show as shared with Steam and could never be deleted.
 
 **Install folders.** Not a family rule, since it's generic: an app alone in its own folder in `Applications`, named like the app ignoring a trailing year, has that folder as its root. Adobe installs `Presets`, `Scripts`, `Plug-Ins` and `Resources` next to the app, 670 MB for InDesign. Companion apps in the folder whose names start with the app's name go with it and aren't listed as items: After Effects' Render Engine. A folder of unrelated apps, such as `Adobe Acrobat DC` with Acrobat and Distiller, isn't taken.
 
@@ -215,7 +221,7 @@ iCloud Drive keeps a package as one item: removing the download makes the `.appa
 
 1. App Archiver checks the package folder first and looks inside only if it isn't dataless.
 2. The library never reads a dataless `Info.json`, or one in a dataless package. It lists such an archive from what it read last time and shows a copy of its icon kept in App Archiver's support folder. An archive it has never read is listed once it's on the Mac.
-3. Restore and Check (`ArchivePackage.whileDownloaded`) download every dataless item of the archive, one at a time with progress, work on it, and evict those items again, so the archive is left as it was. A restore needs space for the restored files plus what it downloads.
+3. Restore and Check (`ArchivePackage.whileDownloaded`) download every dataless item of the archive, one at a time with progress, work on it, and evict those items again, so the archive is left as it was. A restore needs space for the restored files plus what it downloads. A download is started with `startDownloadingUbiquitousItem` and waited for by polling the flag, so a cancel stops it at once. iCloud Drive goes on downloading after a cancel and accepts an eviction meanwhile, then finishes the download anyway, so the eviction waits until `ubiquitousItemIsDownloading` turns false (checked on 2026-12-10 with a 3.4 GB archive).
 
 `FileManager.trashItem` works in iCloud Drive (the item goes to iCloud Drive's Trash) but fails in Dropbox folders, which have no Trash on this Mac. App Archiver then says so and leaves the archive, rather than deleting it.
 
@@ -238,6 +244,7 @@ Named steps that profiles or the generic scanner turn on:
 - `launchd`: deleting an app's originals first unloads its launch agents with `launchctl bootout`. A restore loads again, with `launchctl bootstrap`, the agents that were loaded when the archive was made. macOS may ask the user to approve background items again. Launch daemons are unloaded and loaded the same way in the system domain, by the helper.
 - `launchServices`: register restored apps with LaunchServices so Finder, Spotlight and "Open With" see them.
 - `crossover`: ask the user to reopen CrossOver.
+- `steam`: if Steam is running, ask the user to reopen it so it sees the restored game.
 
 ## Architecture
 
@@ -285,6 +292,8 @@ The helper is subject to macOS privacy protection like any process. If a plan ha
 - Never delete a shared path another installed item uses.
 - Delete all or nothing: before deleting, every root is renamed aside in its own folder. If macOS refuses one rename, the others are renamed back and nothing is deleted. Before an archive starts, roots that can't be deleted without admin rights (root-owned, system-locked, or in a folder the user can't write) are reported, and the archive doesn't start if it was asked to delete originals.
 - Never archive or restore an item while it runs.
+- Cancelling is checked between reads and writes. A cancelled archive deletes its partial package; a cancelled restore deletes its staging folder. Once originals start moving to the Trash, or restored files into place, the operation can't be cancelled, and the app says so.
+- The app and the CLI hold a power assertion (`beginActivity` with `idleSystemSleepDisabled`) while an operation runs, so the Mac doesn't sleep in the middle of one.
 - Never follow symlinks while archiving.
 - Every operation can run as a dry run that shows what it would do.
 - Journal: every operation writes its steps to the journal before doing them. After a crash, a dropped external drive or a quit, the app shows the unfinished operation on launch and offers to resume or roll back. Rolling back an unfinished archive deletes the partial archive. Rolling back an unfinished restore removes what it put into place and leaves the archive alone.
@@ -295,6 +304,10 @@ The helper is subject to macOS privacy protection like any process. If a plan ha
 - Round-trip tests on a fixture folder that contains every hard case: xattrs, resource forks, ACLs, `uchg` and `hidden` flags, hard links, APFS clones, sparse files, relative, absolute and broken symlinks, a symlink to `/`, root-owned files, empty files, NFD Unicode names, very long paths. Archive, delete, restore, then compare an `aa manifest` of the result with one taken before. They must match apart from the attributes listed in the restore report.
 - The same round trip on a real Sikarugir wrapper and a real CrossOver bottle, followed by launching the game and loading a save.
 - Synced-folder tests with a fake service whose removed files keep their size but read as zeros, pruning either the whole package (like iCloud Drive) or single files (like Dropbox), to check that the library doesn't download anything and that restore and Check download what they need and remove it again. A manual check against a real Dropbox folder.
+- A restore to another volume, on a disk image the test mounts, compared like the round trip.
+- Cancel tests at each step: writing, verifying, unpacking, checking, and just before deleting.
+- Steam tests with a fake Steam library: manifests, `libraryfolders.vdf`, leftover folders, and that Steam.app isn't taken for a game.
+- App tests (`AppArchiverAppTests`) for the list's rows, older archives, relative dates, folder labels and operation states. They don't drive the interface: that needs an Xcode project with a UI test target, which this SwiftPM package doesn't have.
 - Discovery tests that compare the scanner's path set for each installed Adobe, Office, Resolve and BlueStacks app with a manual list.
 
 ## Milestones

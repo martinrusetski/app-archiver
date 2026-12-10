@@ -69,6 +69,27 @@ extension CloudFileProvider {
 }
 
 public enum Cloud {
+    /// Evicts `url`. iCloud Drive goes on downloading an item after a cancel and accepts an
+    /// eviction meanwhile, then finishes the download anyway. So while the service says the item
+    /// is downloading, this waits, checking every two seconds for up to ten minutes, and evicts
+    /// once it stops.
+    static func evictEventually(_ url: URL, provider: CloudFileProvider) {
+        guard isDownloading(url) else {
+            try? provider.evict(url)
+            return
+        }
+        DispatchQueue.global(qos: .utility).async {
+            for _ in 0..<300 where isDownloading(url) { Thread.sleep(forTimeInterval: 2) }
+            try? provider.evict(url)
+        }
+    }
+
+    static func isDownloading(_ url: URL) -> Bool {
+        var copy = url
+        copy.removeAllCachedResourceValues()
+        return (try? copy.resourceValues(forKeys: [.ubiquitousItemIsDownloadingKey]).ubiquitousItemIsDownloading) == true
+    }
+
     nonisolated(unsafe) private static var current: CloudFileProvider = SyncedFiles()
     private static let lock = NSLock()
 
@@ -133,7 +154,7 @@ extension ArchivePackage {
         let provider = Cloud.provider
         var items = datalessItems()
         var downloaded: [URL] = []
-        defer { for item in downloaded.reversed() { try? provider.evict(item) } }
+        defer { for item in downloaded.reversed() { Cloud.evictEventually(item, provider: provider) } }
         while let item = items.first {
             try events.checkCancelled()
             items.removeFirst()
@@ -141,13 +162,15 @@ extension ArchivePackage {
             do {
                 try provider.materialize(item, isCancelled: events.isCancelled)
             } catch {
-                // Whatever came down so far is removed again.
-                try? provider.evict(item)
+                // Whatever came down so far is removed again. iCloud Drive goes on downloading a
+                // package after a cancel and refuses to evict it meanwhile, so this keeps trying.
+                Cloud.evictEventually(item, provider: provider)
                 throw error
             }
             downloaded.append(item)
-            // A folder that was dataless may hold dataless files of its own.
-            if item.path != url.path, (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            // A folder that was dataless may hold dataless files of its own, the package too: they
+            // download one at a time, so a cancel stops between them rather than after reading all.
+            if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
                 items.insert(contentsOf: ArchivePackage(url: item).datalessItems().filter { $0 != item }, at: 0)
             }
         }

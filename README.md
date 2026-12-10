@@ -2,7 +2,7 @@
 
 A Mac app that moves a big app or game, along with its settings, data and caches, into a single archive to free up disk space. Later it puts everything back exactly as it was, with the same paths, owners, permissions, flags, extended attributes, ACLs, timestamps, hard links and sparse files.
 
-It handles ordinary apps, CrossOver bottles, Sikarugir wrappers and PlayCover games. Archives can go to any folder, including one on an external drive or one that iCloud Drive, Dropbox or Google Drive syncs.
+It handles ordinary apps, CrossOver bottles, Sikarugir wrappers, PlayCover games and Steam games. Archives can go to any folder, including one on an external drive or one that iCloud Drive, Dropbox or Google Drive syncs.
 
 The design notes are in [docs/spec.md](docs/spec.md).
 
@@ -31,6 +31,12 @@ The main window lists every app on your Mac, plus the ones that exist only in ar
 Select an app to see what belongs to it in the panel on the right. App Archiver searches `~/Library` and `/Library` for files named after the app, its bundle ID or its developer, and ticks the ones it's sure about. Caches and guesses start unticked. You can tick, untick or add folders, and it remembers your choices.
 
 Click **Archive** to review what will be saved and choose a folder. The default folder is set in Settings. App Archiver writes the archive, reads it back to check it, and, if you ask it to, moves the originals to the Trash. To get the app back, select it and click **Restore**.
+
+Select several apps with Command-click or Shift-click to archive them together. The review sheet lists each one, says which can't be archived right now and why, and archives the rest one after another.
+
+Archives, restores and checks can be cancelled until the point where files start moving into place or to the Trash. The Mac doesn't go to sleep while one runs.
+
+**File › Check All Archives** reads every archive back and checks it, oldest check first. Each archive shows when it was last checked, and a damaged one is marked. **File › Move Older Archives to Trash** keeps each app's newest intact archive and moves the older ones to the Trash.
 
 App Archiver never deletes anything permanently. Originals go to the Trash in one folder named after the app, so you can still recover them until you empty the Trash.
 
@@ -82,6 +88,7 @@ Dropbox and Google Drive folders have no Trash on the Mac, so App Archiver won't
 ## Known limits
 
 - An app modified after its developer signed it opens fine where it was installed, but macOS may refuse to open the restored copy. Restored files get a `com.apple.provenance` attribute that can't be removed, which makes macOS check the app's signature again. The review screen warns you about these apps.
-- Restores only work on the same volume and for the same user that made the archive.
+- Restores only work for the same user that made the archive, at the original paths. Those can be on another drive, which must be connected.
+- Steam games need Steam to play after a restore. Steam's own archive leaves the games out, since they're listed on their own.
 - Quit CrossOver programs before you archive a bottle. App Archiver can miss a Windows program that runs from a different folder.
-- Adobe, Microsoft Office, DaVinci Resolve and BlueStacks have their own rules (in `Sources/AppArchiverCore/Profiles/Families`). Folders shared across a vendor's apps, such as Adobe's licensing, are never archived or deleted.
+- Adobe, Microsoft Office, DaVinci Resolve, BlueStacks and Steam have their own rules (in `Sources/AppArchiverCore/Profiles/Families`). Folders shared across a vendor's apps, such as Adobe's licensing, are never archived or deleted.
