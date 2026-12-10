@@ -144,8 +144,7 @@ struct LibraryView: View {
                     .id(row.id)
             }
         } else {
-            ContentUnavailableView("No Selection", systemImage: "sidebar.trailing",
-                                   description: Text("Select an app or game to see its details and archives."))
+            ContentUnavailableView("No Selection", systemImage: "sidebar.trailing")
         }
     }
 
@@ -162,7 +161,7 @@ struct LibraryView: View {
             ContentUnavailableView {
                 Label("No archives yet", systemImage: "archivebox")
             } description: {
-                Text("Apps you archive stay in the list. If you already have archives, add the folder that holds them.")
+                Text("Archived apps appear here.")
             } actions: {
                 Button("Add Folder…") {
                     if let folder = AppModel.chooseArchiveFolder() { Task { await model.addArchiveFolder(folder) } }
@@ -172,7 +171,7 @@ struct LibraryView: View {
             ContentUnavailableView(
                 "Nothing to archive",
                 systemImage: "internaldrive",
-                description: Text("App Archiver looks for apps and Sikarugir wrappers in Applications, and for CrossOver bottles.")
+                description: Text("No apps, wrappers or bottles found.")
             )
         }
     }
@@ -182,7 +181,7 @@ struct LibraryView: View {
             Image(systemName: "lock.shield").font(.title3).foregroundStyle(.orange)
             // No fixedSize here: asked for its minimum size, a fixed-height text reports one word per
             // line, and that became the window's minimum height.
-            Text("macOS protects some apps' data from other apps. Give App Archiver Full Disk Access to archive those apps.")
+            Text("Some apps can't be archived without Full Disk Access.")
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Open Settings") { AppModel.openFullDiskAccessSettings() }

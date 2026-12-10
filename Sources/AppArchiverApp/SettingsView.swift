@@ -36,7 +36,7 @@ struct SettingsView: View {
             } header: {
                 Text("Helper")
             } footer: {
-                Text("The helper does what needs admin rights: reading files only an admin can read, and moving to the Trash and restoring paths under /Library, such as launch daemons and files apps installed with an installer. macOS asks you to allow it under Login Items & Extensions. It only accepts requests from App Archiver.")
+                Text("Needed for files under /Library and files only an admin can read.")
                     .foregroundStyle(.secondary)
             }
 
@@ -51,21 +51,18 @@ struct SettingsView: View {
                 }
             } header: {
                 Text("Archives")
-            } footer: {
-                Text("New archives go here. You can pick another folder for each archive when you make it. Any folder works, including one on another drive or one iCloud Drive, Dropbox or Google Drive syncs.")
-                    .foregroundStyle(.secondary)
             }
 
             Section {
                 HStack {
-                    Text("App Archiver needs Full Disk Access to read other apps' settings and sandboxed apps' data.")
+                    Text("Needed to read other apps' data.")
                     Spacer()
                     Button("Open Settings") { AppModel.openFullDiskAccessSettings() }
                 }
             } header: {
                 Text("Full Disk Access")
             } footer: {
-                Text("If an app has both files only an admin can read and data in a container, the helper reads both, so it needs Full Disk Access too. Add App Archiver.app/Contents/MacOS/AppArchiverHelper with the + button.")
+                Text("If you use the helper, add App Archiver.app/Contents/MacOS/AppArchiverHelper too.")
                     .foregroundStyle(.secondary)
             }
         }

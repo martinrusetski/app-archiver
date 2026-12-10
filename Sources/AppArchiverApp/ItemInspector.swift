@@ -162,8 +162,6 @@ struct ItemInspector: View {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Saved and used whenever \(item.name) is archived, from the app or the command line.")
-                    .foregroundStyle(.secondary)
                 Button("Use the Found Paths Only") {
                     Task { await model.setChoices(ItemChoices(), for: item) }
                 }
