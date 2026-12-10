@@ -368,8 +368,13 @@ func run() throws {
 
     case "helper":
         try args.check(allowedFlags: [], allowedOptions: [], positionalCount: 0)
-        if Privileges.helper != nil {
+        if let helper = Privileges.helper as? HelperClient {
             print("App Archiver's helper is installed and answering.")
+            switch helper.hasFullDiskAccess() {
+            case true?: print("It has Full Disk Access.")
+            case false?: print("It doesn't have Full Disk Access. It needs it only for apps with files only an admin can read and data somewhere macOS protects.")
+            case nil: break
+            }
         } else {
             print("App Archiver's helper isn't answering. Install it from the app (Settings > Helper). This tool can only use it when it's the copy scripts/build-app.sh builds and signs.")
         }

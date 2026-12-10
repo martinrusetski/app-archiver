@@ -190,6 +190,8 @@ final class AppModel {
     /// Some item's files are protected by macOS privacy, so App Archiver needs Full Disk Access.
     var needsFullDiskAccess = false
     var helper: HelperState = .checking
+    /// Whether the running helper has Full Disk Access of its own. Nil while unknown.
+    var helperHasFullDiskAccess: Bool?
     /// What the user changed about each item's paths, by the item's path.
     private(set) var choices: [String: ItemChoices] = [:]
     /// Set when saving an item's choices failed.
@@ -398,6 +400,7 @@ final class AppModel {
             let client = await Task.detached { HelperClient.connect() }.value
             Privileges.helper = client
             helper = client == nil ? .notAnswering : .running
+            helperHasFullDiskAccess = await Task.detached { client?.hasFullDiskAccess() }.value
         case .requiresApproval:
             Privileges.helper = nil
             helper = .needsApproval
@@ -445,6 +448,13 @@ final class AppModel {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    /// Opens the Full Disk Access settings and shows the helper in Finder, to drag into the list.
+    static func showHelperForFullDiskAccess() {
+        openFullDiskAccessSettings()
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/AppArchiverHelper")
+        NSWorkspace.shared.activateFileViewerSelecting([helper])
     }
 
     static func openAppManagementSettings() {

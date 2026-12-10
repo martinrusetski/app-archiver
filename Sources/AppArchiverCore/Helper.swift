@@ -177,6 +177,7 @@ public struct GuardedFileOperations: FileOperations {
 /// The helper's XPC interface. Errors come back as messages; nil means it worked.
 @objc public protocol HelperProtocol {
     func version(reply: @escaping @Sendable (Int) -> Void)
+    func hasFullDiskAccess(reply: @escaping @Sendable (Bool) -> Void)
     func writeArchive(_ request: Data, output: FileHandle, reply: @escaping @Sendable (String?) -> Void)
     func extract(_ input: FileHandle, staging: String, roots: [String], reply: @escaping @Sendable (String?) -> Void)
     func removeExtraAttributes(_ expected: Data, staging: String, reply: @escaping @Sendable (String?) -> Void)
@@ -190,11 +191,12 @@ public struct GuardedFileOperations: FileOperations {
 
 public enum HelperInfo {
     public static let machServiceName = "app.apparchiver.helper"
+    public static let fullDiskAccessHint = "Only an admin can read some of this app's files, so App Archiver's helper reads them, and the rest of its data is somewhere macOS protects. Give the helper Full Disk Access: add App Archiver.app/Contents/MacOS/AppArchiverHelper under System Settings > Privacy & Security > Full Disk Access."
     public static let plistName = "app.apparchiver.helper.plist"
     public static let appIdentifier = "app.apparchiver.AppArchiver"
     public static let cliIdentifier = "app.apparchiver.cli"
     /// Changes when the XPC interface changes, so an old helper isn't used by a newer app.
-    public static let version = 2
+    public static let version = 3
 
     /// The developer team ID in this process's code signature.
     public static func currentTeamIdentifier() -> String? {
@@ -227,6 +229,8 @@ public final class HelperService: NSObject, HelperProtocol, @unchecked Sendable 
     }
 
     public func version(reply: @escaping @Sendable (Int) -> Void) { reply(HelperInfo.version) }
+
+    public func hasFullDiskAccess(reply: @escaping @Sendable (Bool) -> Void) { reply(ProtectedData.processHasFullDiskAccess()) }
 
     public func writeArchive(_ request: Data, output: FileHandle, reply: @escaping @Sendable (String?) -> Void) {
         reply(Self.message {
@@ -331,6 +335,11 @@ public final class HelperClient: FileOperations, @unchecked Sendable {
 
     func check(_ message: String?) throws {
         if let message { throw ArchiverError(message) }
+    }
+
+    /// Whether the helper has Full Disk Access of its own. Nil if it doesn't answer.
+    public func hasFullDiskAccess() -> Bool? {
+        try? call { proxy, reply in proxy.hasFullDiskAccess(reply: reply) }
     }
 
     public func writeArchive(_ request: WriteRequest, to output: FileHandle) throws {
