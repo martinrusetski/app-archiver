@@ -7,10 +7,9 @@ import SwiftUI
 final class AppModel {
     var installed: [InstalledItem] = []
     var archives: [LibraryEntry] = []
-    /// The selected row, saved so it's still selected after a relaunch.
-    var selection: AppRow.ID? = UserDefaults.standard.string(forKey: "selection")
-        ?? UserDefaults.standard.string(forKey: "installedSelection") {
-        didSet { UserDefaults.standard.set(selection, forKey: "selection") }
+    /// The selected rows, saved so they're still selected after a relaunch.
+    var selection: Set<AppRow.ID> = AppModel.savedSelection() {
+        didSet { UserDefaults.standard.set(Array(selection), forKey: "selectedRows") }
     }
     /// How the list is sorted, saved for the same reason.
     var sortOrder = AppModel.savedSortOrder() {
@@ -18,6 +17,8 @@ final class AppModel {
     }
     /// Sheets and dialogs that the list and the details panel both open.
     var archiveRequest: InstalledItem?
+    /// Several apps to review and archive together.
+    var batchArchiveRequest: BatchRequest?
     var restoreRequest: LibraryEntry?
     var deleteRequest: LibraryEntry?
     var alertMessage: String?

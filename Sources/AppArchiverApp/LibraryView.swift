@@ -36,9 +36,13 @@ struct LibraryView: View {
             .sorted(using: model.sortOrder + [KeyPathComparator(\AppRow.name)])
     }
 
+    /// The selected rows the list shows, in its order.
+    private var selectedRows: [AppRow] { rows.filter { model.selection.contains($0.id) } }
+
+    /// The selected row, when only one is selected.
     private var selectedRow: AppRow? {
-        guard let selection = model.selection else { return nil }
-        return rows.first { $0.id == selection }
+        let selected = selectedRows
+        return selected.count == 1 ? selected[0] : nil
     }
 
     var body: some View {
@@ -86,6 +90,9 @@ struct LibraryView: View {
         .sheet(item: Bindable(model).archiveRequest) { row in
             ReviewSheet(item: row.item)
         }
+        .sheet(item: Bindable(model).batchArchiveRequest) { request in
+            BatchReviewSheet(items: request.items)
+        }
         .sheet(item: Bindable(model).restoreRequest) { entry in
             RestoreSheet(entry: entry)
         }
@@ -114,7 +121,17 @@ struct LibraryView: View {
     /// Archive for an app on this Mac, Restore for one that's only archived.
     @ViewBuilder
     private var mainAction: some View {
-        if let row = selectedRow, !row.isInstalled, let archive = row.newestArchive {
+        let selected = selectedRows
+        if selected.count > 1 {
+            let installed = selected.compactMap(\.installed)
+            Button {
+                archive(installed)
+            } label: {
+                Label("Archive", systemImage: "archivebox")
+            }
+            .disabled(installed.isEmpty)
+            .help("Review and archive the \(counted(installed.count, "selected app"))")
+        } else if let row = selectedRow, !row.isInstalled, let archive = row.newestArchive {
             Button {
                 model.restoreRequest = archive
             } label: {
@@ -133,9 +150,20 @@ struct LibraryView: View {
         }
     }
 
+    /// One app opens the review sheet for it, several open the batch review sheet.
+    private func archive(_ items: [InstalledItem]) {
+        if items.count == 1 {
+            model.archiveRequest = items[0]
+        } else if !items.isEmpty {
+            model.batchArchiveRequest = BatchRequest(items: items)
+        }
+    }
+
     @ViewBuilder
     private var inspector: some View {
-        if let row = selectedRow {
+        if selectedRows.count > 1 {
+            SelectionSummary(rows: selectedRows) { archive(selectedRows.compactMap(\.installed)) }
+        } else if let row = selectedRow {
             if let installed = row.installed {
                 ItemInspector(row: installed, archives: row.archives)
                     .id(row.id)
@@ -234,7 +262,15 @@ struct LibraryView: View {
             .width(min: 170, ideal: 220)
         }
         .contextMenu(forSelectionType: AppRow.ID.self) { ids in
-            if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
+            if ids.count > 1 {
+                let installed = rows.filter { ids.contains($0.id) }.compactMap(\.installed)
+                Button("Archive \(counted(installed.count, "App"))…") { archive(installed) }
+                    .disabled(installed.isEmpty)
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(installed.map { URL(fileURLWithPath: $0.item.path) })
+                }
+                .disabled(installed.isEmpty)
+            } else if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
                 if let installed = row.installed {
                     Button("Archive…") { model.archiveRequest = installed }
                     Button("Show in Finder") {

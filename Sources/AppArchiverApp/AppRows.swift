@@ -92,7 +92,20 @@ struct InstalledCache: Codable {
     }
 }
 
+/// Apps picked together for the batch review sheet.
+struct BatchRequest: Identifiable {
+    let id = UUID()
+    var items: [InstalledItem]
+}
+
 extension AppModel {
+    static func savedSelection() -> Set<AppRow.ID> {
+        let defaults = UserDefaults.standard
+        if let rows = defaults.stringArray(forKey: "selectedRows") { return Set(rows) }
+        // Before several rows could be selected.
+        return Set([defaults.string(forKey: "selection")].compactMap { $0 })
+    }
+
     /// The sort order is saved as the column and direction, since comparators can't be saved as
     /// they are. Largest first unless the user picked something else.
     static func savedSortOrder() -> [KeyPathComparator<AppRow>] {

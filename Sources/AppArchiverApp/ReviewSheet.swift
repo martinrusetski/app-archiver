@@ -26,7 +26,7 @@ struct ReviewSheet: View {
                 if let plan, !plan.warnings.isEmpty || !canRead(plan) || helperNeedsAccess(plan) || !running.isEmpty || signatureProblem != nil {
                     problemsSection(plan)
                 }
-                destinationSection
+                DestinationSection(destination: $destination, compression: $compression, neededBytes: plan?.logicalBytes)
                 Section {
                     Toggle("Move the originals to the Trash after the archive is verified", isOn: Binding(
                         get: { deleteOriginals && blockedDeletes.isEmpty },
@@ -191,45 +191,6 @@ struct ReviewSheet: View {
         }
     }
 
-    private var destinationSection: some View {
-        Section {
-            LabeledContent("Save to") {
-                HStack(spacing: 8) {
-                    if let destination {
-                        Text(Locations.label(for: destination, markUnreachable: true))
-                            .truncationMode(.middle)
-                            .help(destination)
-                    }
-                    Button("Choose…", action: chooseDestination)
-                        .help("Save this archive somewhere else. The default folder is set in Settings.")
-                }
-            }
-            Picker("Compression", selection: $compression) {
-                Text("Fast (LZFSE)").tag(CompressionChoice.lzfse)
-                Text("Smaller, much slower (LZMA)").tag(CompressionChoice.lzma)
-            }
-        } footer: {
-            if let destination, let plan {
-                destinationNote(destination, plan: plan)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func destinationNote(_ folder: String, plan: Plan) -> some View {
-        if !Self.isReachable(folder) {
-            Text("This folder isn't reachable. Connect its drive or choose another folder.").foregroundStyle(.red)
-        } else if let free = DiskSpace.free(at: FileManager.default.fileExists(atPath: folder) ? folder : (folder as NSString).deletingLastPathComponent) {
-            if free < plan.logicalBytes {
-                Text("\(Bytes.format(free)) free. The archive is usually smaller than \(Bytes.format(plan.logicalBytes)), but it might not fit.")
-                    .foregroundStyle(.orange)
-            } else {
-                Text("\(Bytes.format(free)) free on \(DiskSpace.volumeName(at: folder) ?? "this volume").")
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
     /// macOS puts these at the bottom of the sheet, with the main action last.
     @ToolbarContentBuilder
     private var actions: some ToolbarContent {
@@ -247,12 +208,6 @@ struct ReviewSheet: View {
     // MARK: Logic
 
     private var defaultDestination: String? { model.defaultFolder }
-
-    /// The folder exists, or App Archiver can make it because the folder it goes in exists.
-    static func isReachable(_ folder: String) -> Bool {
-        FileManager.default.fileExists(atPath: folder)
-            || FileManager.default.fileExists(atPath: (folder as NSString).deletingLastPathComponent)
-    }
 
     /// Why some originals can't be deleted, for roots that would be deleted.
     private var blockedDeletes: [String] {
@@ -273,7 +228,7 @@ struct ReviewSheet: View {
 
     private var canStart: Bool {
         guard let plan, let destination, running.isEmpty, canRead(plan), !helperNeedsAccess(plan) else { return false }
-        return Self.isReachable(destination)
+        return DestinationSection.isReachable(destination)
     }
 
     private func loadPlan() async {
@@ -296,24 +251,12 @@ struct ReviewSheet: View {
         Task { await model.setChoices(updated, for: item) }
     }
 
-    private func chooseDestination() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.prompt = "Choose"
-        panel.message = "Choose where to save the archive, such as a folder on an external drive"
-        if let destination { panel.directoryURL = URL(fileURLWithPath: destination) }
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        destination = url.path
-    }
-
     private func start() {
         guard let plan, let destination else { return }
         try? FileManager.default.createDirectory(atPath: destination, withIntermediateDirectories: false)
         let options = ArchiveOptions(destination: URL(fileURLWithPath: destination), compression: compression,
                                      deleteOriginals: deleteOriginals && blockedDeletes.isEmpty)
         dismiss()
-        model.archive([plan], options: options)
+        model.archive([(plan, options)])
     }
 }

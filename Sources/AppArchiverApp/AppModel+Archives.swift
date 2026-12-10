@@ -7,12 +7,15 @@ extension AppModel {
         pendingRecovery = journal.pending()
     }
 
-    /// Archives each plan in turn, all to the same folder with the same options.
-    func archive(_ plans: [Plan], options: ArchiveOptions) {
-        try? library.addFolder(options.destination.path)
+    /// Archives each plan in turn.
+    func archive(_ jobs: [(plan: Plan, options: ArchiveOptions)]) {
+        for folder in Set(jobs.map(\.options.destination.path)) { try? library.addFolder(folder) }
         let journal = journal
+        let plans = jobs.map(\.plan)
+        let options = jobs.map(\.options)
         run(Operation(.archive, names: plans.map(\.item.name))) { index, events in
             let plan = plans[index]
+            let options = options[index]
             do {
                 let result = try Archiver.archive(plan, options: options, journal: journal, events: events)
                 return .archived(result, freedBytes: result.deletedRoots.isEmpty ? 0 : plan.freedBytes)
