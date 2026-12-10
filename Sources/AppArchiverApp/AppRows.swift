@@ -27,8 +27,9 @@ struct AppRow: Identifiable {
     /// deleted, or restored.
     var id: String { installed?.item.path ?? archives[0].info.item.path }
     var name: String { installed?.item.name ?? archives[0].info.item.name }
-    /// What the list sorts by: the size on this Mac, zero for an app that's only archived.
-    var size: Int64 { installed?.size ?? 0 }
+    /// What the list sorts by: the size on this Mac, or for an app that's only archived, what it
+    /// took when it was archived, so archiving doesn't move it in a list sorted by size.
+    var size: Int64 { installed?.size ?? archives[0].info.totals.allocatedBytes }
     /// What the Last Opened column sorts by. An app that's only archived was last on this Mac when
     /// it was archived, so it sorts by that date; one never seen opened sorts as oldest.
     var lastOpened: Date {

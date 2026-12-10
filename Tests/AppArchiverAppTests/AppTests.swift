@@ -37,6 +37,7 @@ struct RowTests {
         #expect(rows[0].archives[0].info.createdAt > rows[0].archives[1].info.createdAt)
         #expect(!rows[1].isInstalled)
         #expect(rows[1].name == "B")
+        #expect(rows[1].size == 1000, "an archived app sorts by what it took before it was archived")
     }
 
     @Test func olderArchivesAreTheOnesPastTheNewestIntactOne() {

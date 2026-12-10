@@ -335,15 +335,12 @@ struct LibraryView: View {
                 ProgressView().controlSize(.small)
             }
         } else if let archive = row.newestArchive {
-            // Not on this Mac, so it takes no space here. The archive's size is shown for reference.
-            HStack(spacing: 6) {
-                Text("—").foregroundStyle(.tertiary)
-                Text("\(Bytes.format(archive.info.totals.archiveBytes)) archive")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            .help("Not on this Mac. Its archive takes \(Bytes.format(archive.info.totals.archiveBytes)).")
+            // Not on this Mac, so it takes no space here: what it took is dimmed, since the list sorts by it.
+            Text(Bytes.format(archive.info.totals.allocatedBytes))
+                .foregroundStyle(.tertiary)
+                .monospacedDigit()
+                .help("Took \(Bytes.format(archive.info.totals.allocatedBytes)) before it was archived. "
+                      + "Its archive takes \(Bytes.format(archive.info.totals.archiveBytes)).")
         }
     }
 
