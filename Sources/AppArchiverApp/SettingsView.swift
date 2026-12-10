@@ -8,65 +8,84 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Status") {
-                    HStack(spacing: 6) {
-                        Image(systemName: statusSymbol).foregroundStyle(statusColor)
-                        Text(statusText)
-                    }
+                LabeledContent {
+                    Button("Choose…") { chooseDefaultFolder() }
+                } label: {
+                    Text("Default folder")
+                    Text(Locations.label(for: model.defaultFolder, markUnreachable: true))
+                        .truncationMode(.middle)
+                        .help(model.defaultFolder)
                 }
-                HStack {
-                    Spacer()
-                    if working { ProgressView().controlSize(.small) }
-                    switch model.helper {
-                    case .notInstalled, .failed:
-                        Button("Install Helper…") { run { await model.installHelper() } }
-                    case .needsApproval:
-                        Button("Open Login Items Settings") { SMAppServiceSettings.open() }
-                        Button("Check Again") { run { await model.updateHelper() } }
-                    case .running, .notAnswering:
-                        Button("Remove Helper") { run { await model.removeHelper() } }
-                        if model.helper == .notAnswering {
-                            Button("Check Again") { run { await model.updateHelper() } }
-                        }
-                    case .checking, .unavailable:
-                        EmptyView()
-                    }
-                }
-                .disabled(working)
-            } header: {
-                Text("Helper")
-            } footer: {
-                Text("Needed for files under /Library and files only an admin can read.")
-                    .foregroundStyle(.secondary)
             }
 
             Section {
-                LabeledContent("Default folder") {
+                LabeledContent {
                     HStack(spacing: 8) {
-                        Text(Locations.label(for: model.defaultFolder, markUnreachable: true))
-                            .truncationMode(.middle)
-                            .help(model.defaultFolder)
-                        Button("Choose…") { chooseDefaultFolder() }
+                        if working {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label(statusText, systemImage: statusSymbol)
+                                .labelStyle(StatusLabelStyle(color: statusColor))
+                                .foregroundStyle(.secondary)
+                        }
+                        helperButtons.disabled(working)
                     }
+                } label: {
+                    Text("Helper")
+                    Text(helperDetail)
                 }
-            } header: {
-                Text("Archives")
-            }
 
-            Section {
-                HStack {
+                LabeledContent {
+                    if hasFullDiskAccess {
+                        Label("Allowed", systemImage: "checkmark.circle.fill")
+                            .labelStyle(StatusLabelStyle(color: .green))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Button("Open Settings…") { AppModel.openFullDiskAccessSettings() }
+                    }
+                } label: {
+                    Text("Full Disk Access")
                     Text("Needed to read other apps' data.")
-                    Spacer()
-                    Button("Open Settings") { AppModel.openFullDiskAccessSettings() }
                 }
-            } header: {
-                Text("Full Disk Access")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
+        .scrollDisabled(true)
+        .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
         .task { await model.updateHelper() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            hasFullDiskAccess = ProtectedData.processHasFullDiskAccess()
+            Task { await model.updateHelper() }
+        }
+    }
+
+    @State private var hasFullDiskAccess = ProtectedData.processHasFullDiskAccess()
+
+    @ViewBuilder
+    private var helperButtons: some View {
+        switch model.helper {
+        case .notInstalled, .failed:
+            Button("Install…") { run { await model.installHelper() } }
+        case .needsApproval:
+            Button("Open Settings…") { SMAppServiceSettings.open() }
+        case .running:
+            Button("Remove") { run { await model.removeHelper() } }
+        case .notAnswering:
+            Button("Check Again") { run { await model.updateHelper() } }
+            Button("Remove") { run { await model.removeHelper() } }
+        case .checking, .unavailable:
+            EmptyView()
+        }
+    }
+
+    /// The row's second line: what the helper is for, or why it can't be used.
+    private var helperDetail: String {
+        switch model.helper {
+        case .unavailable(let reason): return reason
+        case .failed(let reason): return "Couldn't install it: \(reason)"
+        default: return "Needed for files that need admin rights."
+        }
     }
 
     private func chooseDefaultFolder() {
@@ -87,11 +106,11 @@ struct SettingsView: View {
         switch model.helper {
         case .checking: return "Checking…"
         case .notInstalled: return "Not installed"
-        case .needsApproval: return "Waiting for you to allow it in System Settings"
-        case .running: return "Installed and running"
-        case .notAnswering: return "Installed, but not answering"
-        case .unavailable(let reason): return reason
-        case .failed(let reason): return "Couldn't install it: \(reason)"
+        case .needsApproval: return "Needs approval"
+        case .running: return "Running"
+        case .notAnswering: return "Not answering"
+        case .unavailable: return "Unavailable"
+        case .failed: return "Not installed"
         }
     }
 
@@ -115,6 +134,17 @@ struct SettingsView: View {
 }
 
 import ServiceManagement
+
+/// A status with a coloured symbol and plain text.
+struct StatusLabelStyle: LabelStyle {
+    let color: Color
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon.foregroundStyle(color)
+            configuration.title
+        }
+    }
+}
 
 enum SMAppServiceSettings {
     static func open() { SMAppService.openSystemSettingsLoginItems() }
