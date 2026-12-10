@@ -71,7 +71,7 @@ struct ReviewSheet: View {
         } message: {
             if let plan {
                 let kept = plan.roots.count - plan.rootsToDelete.count
-                Text("Once the archive is verified, \(counted(plan.rootsToDelete.count, "path")) taking \(Bytes.format(plan.freedBytes)) go to the Trash, \(kept > 0 ? ", and \(counted(kept, "shared path")) \(kept == 1 ? "stays" : "stay")" : "").")
+                Text("Once the archive is verified, \(counted(plan.rootsToDelete.count, "path")) taking \(Bytes.format(plan.freedBytes)) go to the Trash\(kept > 0 ? ", and \(counted(kept, "shared path")) \(kept == 1 ? "stays" : "stay")" : "").")
             }
         }
     }

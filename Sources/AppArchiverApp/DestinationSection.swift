@@ -15,11 +15,14 @@ struct DestinationSection: View {
                 HStack(spacing: 8) {
                     if let destination {
                         Text(Locations.label(for: destination, markUnreachable: true))
+                            .lineLimit(1)
                             .truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                             .help(destination)
                     }
                     Button("Choose…", action: choose)
                         .help("Save somewhere else. The default folder is set in Settings.")
+                        .fixedSize()
                 }
             }
             Picker("Compression", selection: $compression) {
