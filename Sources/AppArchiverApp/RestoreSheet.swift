@@ -50,14 +50,14 @@ struct RestoreSheet: View {
                             .disabled(missing.isEmpty)
                     } footer: {
                         Text(missing.isEmpty
-                             ? "Everything in this archive is already installed. Move or delete the installed copy first to restore this archive over it."
-                             : "Paths that already exist are left alone. App Archiver never overwrites existing files.")
+                             ? "Everything is already on this Mac. Move the installed copy to the Trash to restore over it."
+                             : "Existing files are never overwritten.")
                             .foregroundStyle(.secondary)
                     }
                 }
                 if needsHelper {
                     Section {
-                        Label("Some files in this archive need admin rights to put back. Install App Archiver's helper first.",
+                        Label("Some files need the helper to put back.",
                               systemImage: "lock.shield")
                             .foregroundStyle(.orange)
                         HStack {
@@ -81,7 +81,7 @@ struct RestoreSheet: View {
                     Text("Space")
                 } footer: {
                     if downloadSpace > 0 {
-                        Text("Includes \(Bytes.format(downloadSpace)) to download the archive, which its sync service removed from this Mac. The download is removed again after the restore.")
+                        Text("Includes \(Bytes.format(downloadSpace)) to download, removed again afterwards.")
                             .foregroundStyle(.secondary)
                     }
                 }

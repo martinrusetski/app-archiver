@@ -42,11 +42,6 @@ struct ReviewSheet: View {
                                 SettingsLink { Text("Install the Helper…") }.controlSize(.small)
                             }
                         }
-                    } else {
-                        Text(deleteOriginals
-                             ? "Nothing goes to the Trash until the archive has been read back and every file checked. Empty the Trash to free the space."
-                             : "The originals stay, so no space is freed.")
-                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -72,7 +67,7 @@ struct ReviewSheet: View {
         } message: {
             if let plan {
                 let kept = plan.roots.count - plan.rootsToDelete.count
-                Text("Once the archive is verified, \(counted(plan.rootsToDelete.count, "path")) taking \(Bytes.format(plan.freedBytes)) go to the Trash, in a folder named after the app\(kept > 0 ? ", and \(counted(kept, "shared path")) \(kept == 1 ? "stays" : "stay")" : ""). You can restore them from the archive.")
+                Text("Once the archive is verified, \(counted(plan.rootsToDelete.count, "path")) taking \(Bytes.format(plan.freedBytes)) go to the Trash, \(kept > 0 ? ", and \(counted(kept, "shared path")) \(kept == 1 ? "stays" : "stay")" : "").")
             }
         }
     }
@@ -126,9 +121,6 @@ struct ReviewSheet: View {
                 Button("Add Folder or File…", action: addPath)
                     .controlSize(.small)
             }
-        } footer: {
-            Text("Add a folder if the app keeps saves or settings somewhere else.")
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -148,12 +140,12 @@ struct ReviewSheet: View {
                         Text(plan.unreadable.prefix(3).map(PathSections.short).joined(separator: "\n"))
                             .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                         if plan.needsFullDiskAccess {
-                            Text("macOS protects other apps' data. Give App Archiver Full Disk Access, then quit and reopen it.")
+                            Text("Give App Archiver Full Disk Access, then reopen it.")
                                 .font(.caption)
                             Button("Open Full Disk Access Settings") { AppModel.openFullDiskAccessSettings() }
                                 .controlSize(.small)
                         } else {
-                            Text("Only an admin can read them. Install App Archiver's helper to archive this item.")
+                            Text("Only an admin can read them. Install the helper.")
                                 .font(.caption)
                             SettingsLink { Text("Install the Helper…") }.controlSize(.small)
                         }

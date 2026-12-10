@@ -54,7 +54,7 @@ struct OperationSheet: View {
                     .monospacedDigit()
             }
             Text(operation.isJournaled
-                 ? "Don't disconnect the drive or put the Mac to sleep until this finishes. If it's interrupted, App Archiver offers to finish or undo it on the next launch."
+                 ? "Don't disconnect the drive or put the Mac to sleep until this finishes."
                  : "Don't disconnect the drive until this finishes.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -93,10 +93,6 @@ struct OperationSheet: View {
                            text: "Restored \(report.restored.count == 1 ? (report.restored[0] as NSString).lastPathComponent : "\(report.restored.count) paths").")
             }
             details(report.restored.map { ("Restored", $0) } + report.skipped.map { ("Skipped", $0) } + [("Took", duration)])
-            if report.provenanceTagged > 0 {
-                Text("macOS tagged \(report.provenanceTagged) restored files with com.apple.provenance, which records which app wrote them. This doesn't change the files.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             ForEach(report.notes.filter { !report.restored.isEmpty || $0 != report.notes.first }, id: \.self) { note in
                 Text(note).font(.callout)
             }

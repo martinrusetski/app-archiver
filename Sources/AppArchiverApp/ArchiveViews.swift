@@ -214,7 +214,7 @@ struct ArchiveInspector: View {
             } header: {
                 Text("Restore puts back")
             } footer: {
-                Text("\(Bytes.format(newest.info.totals.logicalBytes)) of files from the newest archive, to the same places.")
+                Text("\(Bytes.format(newest.info.totals.logicalBytes)) from the newest archive.")
                     .foregroundStyle(.secondary)
             }
         }

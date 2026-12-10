@@ -73,7 +73,7 @@ struct PathSections: View {
                     Group {
                         if let others = plan.sharedWith[candidate.path] {
                             Text("Also used by \(others.joined(separator: ", ")). Archived, but stays.")
-                        } else if !required {
+                        } else if !required && !candidate.isConfident {
                             Text(candidate.reason)
                         }
                     }
@@ -82,7 +82,7 @@ struct PathSections: View {
                 }
             }
             .disabled(required || !candidate.isSelectable)
-            .help(candidate.path)
+            .help("\(candidate.path)\n\(candidate.reason)")
             Spacer()
             sizeLabel(candidate.path)
         }
@@ -109,12 +109,7 @@ struct PathSections: View {
                         change(new)
                     }
                 )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(folders.count) empty folders")
-                        Text("Nothing in them. They go with the app, so none are left behind.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text("\(folders.count) empty folders")
                 }
                 .help(folders.map { Self.short($0.path) }.joined(separator: "\n"))
                 Spacer()
@@ -140,13 +135,8 @@ struct PathSections: View {
     @ViewBuilder
     private func footer(for category: Candidate.Category) -> some View {
         switch category {
-        case .caches:
-            Text("The app rebuilds caches and logs, so they start unticked. Ticking them frees more space.")
-                .foregroundStyle(.secondary)
-        case .system:
-            Text(helperRunning
-                 ? "Moving these to the Trash and restoring them needs admin rights. App Archiver's helper does it."
-                 : "Moving these to the Trash and restoring them needs admin rights. Install App Archiver's helper in Settings, or untick them.")
+        case .system where !helperRunning:
+            Text("These need the helper. Install it in Settings, or untick them.")
                 .foregroundStyle(.secondary)
         default:
             EmptyView()
