@@ -341,6 +341,10 @@ public enum Restorer {
                         notes.append("Couldn't start \(job). It starts at the next login or restart, or when the app starts it.")
                     }
                 }
+            case "steam":
+                if ProcessCheck.isRunning(named: "steam_osx") {
+                    notes.append("Steam is open. Quit and reopen it so it sees the restored game.")
+                }
             case "crossover":
                 if ProcessCheck.isRunning(named: "CrossOver") {
                     notes.append("CrossOver is open. Quit and reopen it so it sees the restored bottle.")

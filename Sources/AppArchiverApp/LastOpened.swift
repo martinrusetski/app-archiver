@@ -4,9 +4,10 @@ import Foundation
 
 /// When an app was last opened, for the list's Last Opened column.
 enum LastOpened {
-    /// The date macOS recorded when the app was last opened. For a PlayCover game, also its launcher's. For a Wine bottle or a wrapper with a
-    /// Wine prefix, also when Wine last saved the prefix's settings, which it does each time a
-    /// program in it runs, even one started without opening the bundle. The later of the two.
+    /// The latest of: the date macOS recorded when the app was last opened; for a PlayCover game,
+    /// its launcher's; for a Steam game, the app inside and when Steam last started it; and for a
+    /// Wine bottle or a wrapper with a Wine prefix, when Wine last saved the prefix's settings,
+    /// which it does each time a program in it runs, even one started without opening the bundle.
     static func date(for item: Item) -> Date? {
         var dates: [Date] = []
         var opened = [item.path]
@@ -14,6 +15,11 @@ enum LastOpened {
         // where macOS records the date.
         if item.path.contains("/io.playcover.PlayCover/") {
             opened.append(FileManager.default.homeDirectoryForCurrentUser.path + "/Applications/PlayCover/\(item.name).app")
+        }
+        // A Steam game is a folder: macOS records the date on the app inside, Steam its own.
+        if item.profile.id == "steam" {
+            if let app = Steam.mainApp(in: item.path) { opened.append(app) }
+            if let played = Steam.manifest(forGameAt: item.path)?.lastPlayed { dates.append(played) }
         }
         for path in opened {
             if let md = MDItemCreate(kCFAllocatorDefault, path as CFString),

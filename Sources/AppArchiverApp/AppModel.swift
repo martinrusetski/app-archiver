@@ -234,6 +234,8 @@ final class AppModel {
         let image: NSImage
         if profile == "crossover" {
             image = Self.crossOverIcon
+        } else if profile == "steam" {
+            image = Steam.mainApp(in: path).map { NSWorkspace.shared.icon(forFile: $0) } ?? NSWorkspace.shared.icon(for: .folder)
         } else if FileManager.default.fileExists(atPath: path) {
             image = NSWorkspace.shared.icon(forFile: path)
         } else {

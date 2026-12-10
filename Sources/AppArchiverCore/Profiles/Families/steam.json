@@ -1,0 +1,20 @@
+{
+  "id": "steam",
+  "displayName": "Steam",
+  "bundleIDs": ["com.valvesoftware.steam"],
+  "paths": [
+    { "path": "{home}/Library/Application Support/Steam/Steam.AppBundle", "reason": "The Steam client" },
+    { "path": "{home}/Library/Application Support/Steam/config", "reason": "Steam's settings and sign-in" },
+    { "path": "{home}/Library/Application Support/Steam/userdata", "reason": "Each account's settings, screenshots and cloud saves" },
+    { "path": "{home}/Library/Application Support/Steam/registry.vdf", "reason": "Steam's settings" },
+    { "path": "{home}/Library/Application Support/Steam/local.vdf", "reason": "Steam's settings" },
+    { "path": "{home}/Library/Application Support/Steam/steam.cfg", "reason": "Steam's settings" },
+    { "path": "{home}/Library/Application Support/Steam/ssfn*", "reason": "Steam's sign-in" },
+    { "path": "{home}/Library/Application Support/Steam/compatibilitytools.d", "reason": "Compatibility tools" },
+    { "path": "{home}/Library/Application Support/Steam/appcache", "category": "caches", "reason": "Steam's cache" },
+    { "path": "{home}/Library/Application Support/Steam/depotcache", "category": "caches", "reason": "Steam's download cache" },
+    { "path": "{home}/Library/Application Support/Steam/logs", "category": "caches", "reason": "Steam's logs" }
+  ],
+  "leave": ["{home}/Library/Application Support/Steam"],
+  "warnings": ["Games installed with Steam are listed on their own and stay out of Steam's archive. Without Steam they don't open."]
+}

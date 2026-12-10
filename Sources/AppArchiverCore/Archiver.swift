@@ -169,7 +169,11 @@ public enum Archiver {
             throw ArchiverError("Writing the archive failed: \(reason). The unfinished archive is at \(package.url.path); run `apparchiver recover` to remove it.")
         }
 
-        if plan.item.profile.kind == .appBundle { writeIcon(of: plan.item.path, to: package.iconURL) }
+        if plan.item.profile.kind == .appBundle {
+            writeIcon(of: plan.item.path, to: package.iconURL)
+        } else if plan.item.profile.id == "steam", let app = Steam.mainApp(in: plan.item.path) {
+            writeIcon(of: app, to: package.iconURL)
+        }
 
         var info = ArchiveInfo(
             formatVersion: ArchiveInfo.currentFormatVersion,

@@ -10,8 +10,9 @@ import Foundation
 public protocol CloudFileProvider: Sendable {
     /// The item is a placeholder whose data isn't on this Mac.
     func isDataless(_ url: URL) -> Bool
-    /// Downloads the item and waits until it's on this Mac. For a folder, its contents.
-    func materialize(_ url: URL) throws
+    /// Downloads the item and waits until it's on this Mac. For a folder, its contents. Stops
+    /// with OperationCancelled when `isCancelled` says so.
+    func materialize(_ url: URL, isCancelled: () -> Bool) throws
     /// Removes the item's local copy and keeps it in the cloud.
     func evict(_ url: URL) throws
 }
@@ -26,9 +27,25 @@ public struct SyncedFiles: CloudFileProvider {
         return lstat(url.path, &st) == 0 && st.st_flags & UInt32(SF_DATALESS) != 0
     }
 
-    public func materialize(_ url: URL) throws {
+    public func materialize(_ url: URL, isCancelled: () -> Bool) throws {
         var st = stat()
         guard lstat(url.path, &st) == 0 else { return }
+        // Ask the service to download it and wait, checking for a cancel, rather than reading it,
+        // which blocks until the whole item is here.
+        if (try? FileManager.default.startDownloadingUbiquitousItem(at: url)) != nil {
+            var idle = 0
+            while isDataless(url) {
+                if isCancelled() { throw OperationCancelled() }
+                Thread.sleep(forTimeInterval: 0.5)
+                // Stop waiting once the service says for a minute that it isn't downloading, and read it instead.
+                var copy = url
+                copy.removeAllCachedResourceValues()
+                let downloading = (try? copy.resourceValues(forKeys: [.ubiquitousItemIsDownloadingKey]).ubiquitousItemIsDownloading) ?? nil
+                idle = downloading == true ? 0 : idle + 1
+                if idle > 120 { break }
+            }
+            if !isDataless(url) && st.st_mode & S_IFMT != S_IFDIR { return }
+        }
         if st.st_mode & S_IFMT == S_IFDIR {
             // Listing a dataless folder downloads it. iCloud Drive downloads a whole package then.
             _ = try FileManager.default.contentsOfDirectory(atPath: url.path)
@@ -45,6 +62,10 @@ public struct SyncedFiles: CloudFileProvider {
         // Works for iCloud Drive and File Provider services alike.
         try FileManager.default.evictUbiquitousItem(at: url)
     }
+}
+
+extension CloudFileProvider {
+    public func materialize(_ url: URL) throws { try materialize(url, isCancelled: { false }) }
 }
 
 public enum Cloud {
@@ -117,7 +138,13 @@ extension ArchivePackage {
             try events.checkCancelled()
             items.removeFirst()
             events.step("Downloading \(item.path == url.path ? "the archive" : item.lastPathComponent)")
-            try provider.materialize(item)
+            do {
+                try provider.materialize(item, isCancelled: events.isCancelled)
+            } catch {
+                // Whatever came down so far is removed again.
+                try? provider.evict(item)
+                throw error
+            }
             downloaded.append(item)
             // A folder that was dataless may hold dataless files of its own.
             if item.path != url.path, (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {

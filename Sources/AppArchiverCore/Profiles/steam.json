@@ -1,0 +1,21 @@
+{
+  "id": "steam",
+  "displayName": "Steam game",
+  "kind": "directory",
+  "searchRoots": ["{home}/Library/Application Support/Steam/steamapps/common"],
+  "searchDepth": 1,
+  "match": {
+    "requiredPaths": []
+  },
+  "include": ["{item}"],
+  "optionalInclude": [
+    "{item}/../../appmanifest_{appID}.acf",
+    "{item}/../../workshop/appworkshop_{appID}.acf",
+    "{item}/../../workshop/content/{appID}"
+  ],
+  "discovery": true,
+  "warnings": [
+    "Steam must be installed to play it after a restore. The archive holds the game, Steam's record that it's installed, and its Workshop items. Saves Steam Cloud keeps stay in Steam."
+  ],
+  "postRestore": ["steam"]
+}

@@ -20,7 +20,7 @@ final class FakeCloud: CloudFileProvider, @unchecked Sendable {
 
     func isDataless(_ url: URL) -> Bool { lock.withLock { evicted.contains(url.path) } }
 
-    func materialize(_ url: URL) throws {
+    func materialize(_ url: URL, isCancelled: () -> Bool) throws {
         try lock.withLock {
             guard evicted.contains(url.path) else { return }
             for file in files(in: url) {

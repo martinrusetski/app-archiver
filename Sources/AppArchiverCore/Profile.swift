@@ -61,6 +61,8 @@ public struct Item: Codable, Sendable, Equatable {
     public var otherNames: [String] = []
     /// The executable's name. Forks of an app often keep it, so a folder named after it is only a guess.
     public var executableName: String?
+    /// The game's ID in Steam, for Steam games.
+    public var appID: String?
 }
 
 public struct ProfileEngine: Sendable {
@@ -105,8 +107,9 @@ public struct ProfileEngine: Sendable {
         }
     }
 
-    func expand(_ pattern: String, item: String? = nil, name: String? = nil, bundleID: String? = nil) -> String {
+    func expand(_ pattern: String, item: String? = nil, name: String? = nil, bundleID: String? = nil, appID: String? = nil) -> String {
         var result = pattern.replacingOccurrences(of: "{home}", with: home)
+        if let appID { result = result.replacingOccurrences(of: "{appID}", with: appID) }
         if let item { result = result.replacingOccurrences(of: "{item}", with: item) }
         if let name { result = result.replacingOccurrences(of: "{name}", with: name) }
         if let bundleID { result = result.replacingOccurrences(of: "{bundleID}", with: bundleID) }
@@ -116,14 +119,19 @@ public struct ProfileEngine: Sendable {
     /// The pattern's path for the item, or nil when the item lacks a value the pattern uses.
     func expand(_ pattern: String, for item: Item) -> String? {
         if pattern.contains("{bundleID}"), item.bundleIdentifier == nil { return nil }
-        return expand(pattern, item: item.path, name: item.name, bundleID: item.bundleIdentifier)
+        if pattern.contains("{appID}"), item.appID == nil { return nil }
+        return expand(pattern, item: item.path, name: item.name, bundleID: item.bundleIdentifier, appID: item.appID)
     }
 
     /// Finds every item that a profile matches, in each profile's search roots.
     public func scan() -> [Item] {
         var items: [Item] = []
         for profile in profiles {
-            let roots = searchRootsOverride[profile.id] ?? profile.searchRoots.map { expand($0) }
+            var roots = searchRootsOverride[profile.id] ?? profile.searchRoots.map { expand($0) }
+            // Steam's other library folders, such as one on an external drive.
+            if profile.id == "steam", searchRootsOverride[profile.id] == nil {
+                roots = Steam.libraries(home: home).map { ($0 as NSString).appendingPathComponent("common") }
+            }
             for root in roots {
                 collect(in: root, depth: profile.searchDepth, profile: profile, into: &items)
             }
@@ -216,6 +224,7 @@ public struct ProfileEngine: Sendable {
         var item = Item(name: name, path: path, profile: profile, bundleIdentifier: bundleIdentifier, version: version)
         item.otherNames = Array(Set(otherNames)).sorted()
         item.executableName = executableName
+        if profile.id == "steam" { return steamGame(item) }
         if profile.discovery == true { item.teamIdentifier = Self.teamIdentifier(of: path) }
         return item
     }
