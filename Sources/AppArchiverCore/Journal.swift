@@ -117,6 +117,11 @@ public enum Recovery {
         switch (entry.kind, entry.state) {
         case (.archive, .writing), (.archive, .verifying):
             try Deleter.remove(entry.archivePath)
+            // And the scratch folder it was written in, which macOS names NSIRD_ in TemporaryItems.
+            let folder = (entry.archivePath as NSString).deletingLastPathComponent
+            if folder.contains("/TemporaryItems/"), (try? FileManager.default.contentsOfDirectory(atPath: folder))?.isEmpty == true {
+                try? FileManager.default.removeItem(atPath: folder)
+            }
         case (.archive, .verified), (.archive, .deleting):
             guard entry.deleteOriginals else { break }
             let info = try ArchivePackage(url: URL(fileURLWithPath: entry.archivePath)).readInfo()

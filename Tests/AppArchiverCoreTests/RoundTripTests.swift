@@ -174,6 +174,47 @@ struct RoundTripTests {
         #expect(library.entries().isEmpty, "a reachable folder is rescanned, so deleted archives drop out")
     }
 
+    /// The archive is written elsewhere on the drive and appears in the destination only once
+    /// checked, so a sync service never sees it half written.
+    @Test func theArchiveAppearsInTheDestinationOnlyWhenChecked() throws {
+        let fixture = try Fixture()
+        var seenWhileWorking: [String] = []
+        var steps: [String] = []
+        let destination = fixture.destination
+        let events = Events(step: { steps.append($0) }, bytes: { _, _ in
+            seenWhileWorking += (try? FileManager.default.contentsOfDirectory(atPath: destination)) ?? []
+        })
+        let result = try Archiver.archive(try fixture.plan(), options: ArchiveOptions(destination: URL(fileURLWithPath: destination), partSize: 64 << 10),
+                                          journal: fixture.journal, events: events)
+        #expect(!steps.isEmpty)
+        #expect(seenWhileWorking.isEmpty, "\(seenWhileWorking)")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination) == [result.package.url.lastPathComponent])
+        #expect(result.package.url.deletingLastPathComponent().path == destination)
+        #expect(try result.package.readInfo().state == .verified)
+        #expect(fixture.journal.pending().isEmpty)
+
+        // A second archive of the item gets a free name.
+        let second = try Archiver.archive(try fixture.plan(), options: ArchiveOptions(destination: URL(fileURLWithPath: destination), partSize: 64 << 10),
+                                          journal: fixture.journal)
+        #expect(second.package.url.lastPathComponent != result.package.url.lastPathComponent)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination).count == 2)
+    }
+
+    @Test func recoveryRemovesAnArchiveLeftInItsScratchFolder() throws {
+        let fixture = try Fixture()
+        let scratch = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                  appropriateFor: URL(fileURLWithPath: fixture.destination), create: true).path
+        #expect(scratch.contains("/TemporaryItems/"))
+        let package = "\(scratch)/Item.apparchive"
+        try FileManager.default.createDirectory(atPath: "\(package)/data", withIntermediateDirectories: true)
+        try Data("partial".utf8).write(to: URL(fileURLWithPath: "\(package)/data/part-0000"))
+        try fixture.journal.save(JournalEntry(kind: .archive, state: .writing, itemName: "Item", archivePath: package, roots: fixture.roots))
+        try Recovery.recover(fixture.journal.pending()[0], journal: fixture.journal)
+        #expect(!Paths.exists(package))
+        #expect(!Paths.exists(scratch))
+        #expect(Paths.exists(fixture.itemRoot))
+    }
+
     @Test func recoveryRemovesAnUnfinishedArchive() throws {
         let fixture = try Fixture()
         let package = "\(fixture.destination)/Item.apparchive"

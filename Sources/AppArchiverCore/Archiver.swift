@@ -129,7 +129,12 @@ public enum Archiver {
         }
 
         let partSize = options.partSize ?? partSize(for: options.destination)
-        let package = ArchivePackage(url: uniquePackageURL(in: options.destination, name: plan.item.name))
+        // Written in a scratch folder on the same drive and moved into the destination once checked.
+        // A sync service such as iCloud Drive then sees one finished archive appear, instead of a
+        // package that changes for minutes, and an unfinished or cancelled one never syncs.
+        let scratch = scratchFolder(for: options.destination)
+        let name = uniquePackageURL(in: options.destination, name: plan.item.name).lastPathComponent
+        var package = ArchivePackage(url: scratch?.appendingPathComponent(name) ?? options.destination.appendingPathComponent(name))
 
         var entry = JournalEntry(kind: .archive, state: .writing, itemName: plan.item.name,
                                  archivePath: package.url.path, roots: plan.roots)
@@ -143,8 +148,19 @@ public enum Archiver {
         // Stopping before the originals are touched removes the unfinished archive.
         func abandon() -> OperationCancelled {
             try? Deleter.remove(package.url.path)
+            if let scratch { try? FileManager.default.removeItem(at: scratch) }
             journal.finish(entry)
             return OperationCancelled()
+        }
+
+        // Under a free name: another archive of the item may have appeared while this one was written.
+        func moveIntoPlace() throws {
+            guard let scratch else { return }
+            let destination = uniquePackageURL(in: options.destination, name: plan.item.name)
+            try FileManager.default.moveItem(at: package.url, to: destination)
+            try? FileManager.default.removeItem(at: scratch)
+            package = ArchivePackage(url: destination)
+            entry.archivePath = destination.path
         }
 
         try FileManager.default.createDirectory(at: package.dataURL, withIntermediateDirectories: true)
@@ -225,6 +241,8 @@ public enum Archiver {
             throw abandon()
         }
         guard report.passed else {
+            // Kept where the user looks for it, as an archive marked unverified.
+            try? moveIntoPlace()
             journal.finish(entry)
             throw ArchiverError("The archive didn't pass verification, so nothing was deleted. It stays at \(package.url.path), marked unverified.\n\(report.summary)")
         }
@@ -232,6 +250,12 @@ public enum Archiver {
         info.verifiedAt = Date()
         info.totals.entries = report.entries
         try package.writeInfo(info)
+        do {
+            try moveIntoPlace()
+        } catch {
+            journal.finish(entry)
+            throw ArchiverError("The archive is verified, but it couldn't be moved into \(options.destination.path), so nothing was deleted. It's at \(package.url.path). \(error.localizedDescription)")
+        }
         entry.state = .verified
         try journal.save(entry)
 
@@ -296,6 +320,21 @@ public enum Archiver {
             let list = running.prefix(5).map(\.description).joined(separator: "\n  ")
             throw ArchiverError("Quit the app first. These processes use its files:\n  \(list)")
         }
+    }
+
+    /// A new folder for writing an archive bound for `destination`, on the same drive so moving
+    /// the finished archive in is a rename. Nil when there's none, and the archive is written in place.
+    static func scratchFolder(for destination: URL) -> URL? {
+        guard let folder = try? FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                        appropriateFor: destination, create: true) else { return nil }
+        func volume(_ url: URL) -> NSObject? {
+            (try? url.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
+        }
+        guard let here = volume(folder), let there = volume(destination), here.isEqual(there) else {
+            try? FileManager.default.removeItem(at: folder)
+            return nil
+        }
+        return folder
     }
 
     static func uniquePackageURL(in folder: URL, name: String) -> URL {
