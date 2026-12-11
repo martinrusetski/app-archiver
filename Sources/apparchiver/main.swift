@@ -25,6 +25,10 @@ Usage:
       Put everything back where it was. --root restores under FOLDER instead, for a trial run.
   apparchiver recover [--apply]
       Show, or with --apply finish or undo, operations that a crash or quit interrupted.
+  apparchiver shortcuts [--add]
+      List archived apps and whether a shortcut is where each was. With --add, leave one for
+      each archived app that can have one and has none: opening it opens App Archiver to
+      restore the app. Not for apps installed somewhere else, Steam games or PlayCover apps.
   apparchiver helper
       Say whether App Archiver's helper is installed. It does what needs admin rights:
       reading root-only files, deleting and restoring paths under /Library, launch daemons.
@@ -360,6 +364,10 @@ func run() throws {
         for root in info.roots { print("    \(root)") }
         for warning in info.warnings { print("  Warning: \(warning)") }
 
+    case "shortcuts":
+        try args.check(allowedFlags: ["--add"], allowedOptions: [], positionalCount: 0)
+        try listShortcuts(add: args.has("--add"))
+
     case "restore":
         try args.check(allowedFlags: ["--skip-existing", "--force"], allowedOptions: ["--root"], positionalCount: 1)
         let options = RestoreOptions(rootPrefix: args.value("--root").map(Paths.absolute),
@@ -422,4 +430,39 @@ do {
 } catch {
     FileHandle.standardError.write("\nError: \(error)\n".data(using: .utf8)!)
     exit(1)
+}
+
+/// Each archived app once, by its newest archive, and whether it has or can have a shortcut.
+func listShortcuts(add: Bool) throws {
+    let entries = Library().entries().sorted { $0.info.createdAt > $1.info.createdAt }
+    var seen = Set<String>()
+    var added = 0
+    var failed = 0
+    for entry in entries where seen.insert(entry.info.item.path).inserted {
+        let item = entry.info.item
+        let status: String
+        if Shortcut.isShortcut(item.path) {
+            status = "has a shortcut"
+        } else if Paths.exists(item.path) {
+            status = "installed"
+        } else if let kind = Profile.Kind(rawValue: item.kind), !Shortcut.suits(profile: item.profile, kind: kind, path: item.path) {
+            status = "can't have one (\(item.profile == "steam" ? "Steam game" : item.profile == "playcover" ? "PlayCover app" : "not an app"))"
+        } else if let id = item.bundleIdentifier, let other = Shortcut.installedCopies(of: id).first {
+            status = "installed at \(other)"
+        } else if add {
+            do {
+                try Shortcut.leave(for: entry.info, archivePath: entry.path)
+                status = "added a shortcut"
+                added += 1
+            } catch {
+                status = "couldn't add one: \(error)"
+                failed += 1
+            }
+        } else {
+            status = "no shortcut, --add leaves one"
+        }
+        print("\(item.name): \(status)")
+        print("  \(item.path)")
+    }
+    if add { print("Added \(added) shortcut(s).\(failed > 0 ? " \(failed) failed." : "")") }
 }

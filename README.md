@@ -62,6 +62,7 @@ build/apparchiver restore "/Volumes/External/Archives/Some Game.apparchive"
 Useful options:
 
 - `archive --delete-originals` moves the originals to the Trash after the check passes. Add `--shortcut` to leave a shortcut where the app was.
+- `shortcuts` lists archived apps and whether each has a shortcut. `shortcuts --add` leaves one for every archived app that can have one.
 - `restore --root FOLDER` restores into another folder instead of the original paths, for a trial run.
 - `verify ARCHIVE` checks an archive. Add `--against-disk` to compare it with the files on disk.
 - `recover --apply` finishes or undoes an operation that a crash interrupted.

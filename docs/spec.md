@@ -73,6 +73,7 @@ A shortcut is a small app bundle App Archiver puts at an archived app's path, so
 - Opening it opens `apparchiver://restore?id=…&archive=…&shortcut=…` with the running App Archiver, or the copy macOS opens those links with. App Archiver finds the archive by ID, or failing that the newest intact archive of the app at that path. If the archive's folder isn't in the library yet, it adds it. If no archive is found, it offers to remove the shortcut.
 - The scanner skips shortcuts. A restore treats one at a root as free: it renames the shortcut aside, puts the app in place, then deletes the shortcut, or renames it back if placing fails.
 - Moving an app's last archive to the Trash removes its shortcut.
+- A shortcut for an older archive, added from the app or with `apparchiver shortcuts --add`, makes any missing folders above it, as a restore would. It's refused when the archive puts back a folder the app is in, since the shortcut would make that folder exist and stop the restore. Apps with a copy installed elsewhere, by bundle ID, don't get one.
 - Shortcuts are written with the user's own rights. The helper only places files from its staging folders, so a shortcut in a folder the user can't write isn't made, and the result says why.
 - A bookmark made before the app went to the Trash resolves to the shortcut at the path, not to the app in the Trash: bookmarks try the path before the file ID. The Dock keeps each item's path, a bookmark and its bundle ID; how it uses them wasn't tested directly.
 

@@ -101,6 +101,26 @@ struct ShortcutTests {
         #expect(Paths.exists(fixture.otherApp))
     }
 
+    @Test func aShortcutMakesTheFolderTheAppWasInButNotOneTheArchivePutsBack() throws {
+        let fixture = try NativeFixture()
+        defer { fixture.cleanUp() }
+        let result = try Archiver.archive(try fixture.plan(), options: Self.options(fixture, shortcut: false), journal: fixture.journal)
+        var info = result.info
+        let nested = "\(fixture.applications)/Gone/Test App.app"
+        info.item.path = nested
+        info.roots = info.roots.map { $0 == fixture.app ? nested : $0 }
+        try Shortcut.leave(for: info, archivePath: result.package.url.path, launcher: Self.launcher)
+        #expect(Shortcut.isShortcut(nested))
+
+        var folder = result.info
+        folder.item.path = "\(fixture.applications)/Kept/Test App.app"
+        folder.roots = folder.roots.map { $0 == fixture.app ? "\(fixture.applications)/Kept" : $0 }
+        #expect(throws: ArchiverError.self) {
+            try Shortcut.leave(for: folder, archivePath: result.package.url.path, launcher: Self.launcher)
+        }
+        #expect(!Paths.exists("\(fixture.applications)/Kept"))
+    }
+
     @Test func identifierPartsKeepOnlyAllowedCharacters() {
         #expect(Shortcut.identifierPart("com.example.App") == "com.example.App")
         #expect(Shortcut.identifierPart("Fear & Hunger 2: Termina") == "Fear---Hunger-2--Termina")

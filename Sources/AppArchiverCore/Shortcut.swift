@@ -69,8 +69,11 @@ public enum Shortcut {
     static func build(appPath: String, name: String, bundleIdentifier: String?, archiveID: String, archivePath: String,
                       fallbackIcon: URL?, launcher: URL) throws -> URL {
         let appURL = URL(fileURLWithPath: appPath)
+        // On the same volume as the app's folder, or the nearest folder above it that exists.
+        var near = appURL.deletingLastPathComponent()
+        while !FileManager.default.fileExists(atPath: near.path), near.path != "/" { near.deleteLastPathComponent() }
         let folder = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
-                                                 appropriateFor: appURL.deletingLastPathComponent(), create: true)
+                                                 appropriateFor: near, create: true)
         let bundle = folder.appendingPathComponent(appURL.lastPathComponent)
         do {
             let contents = bundle.appendingPathComponent("Contents")
@@ -110,6 +113,13 @@ public enum Shortcut {
         return bundle
     }
 
+    /// Copies of the app with this bundle ID that macOS knows about, such as one moved to another
+    /// folder. Not ones in the Trash, nor shortcuts.
+    public static func installedCopies(of bundleIdentifier: String) -> [String] {
+        NSWorkspace.shared.urlsForApplications(withBundleIdentifier: bundleIdentifier).map(\.path)
+            .filter { !$0.contains("/.Trash/") && !$0.contains("/.Trashes/") && !isShortcut($0) && Paths.exists($0) }
+    }
+
     /// Leaves a shortcut for an archive whose app isn't on this Mac, at the app's old path. Its
     /// icon comes from the picture the library keeps, since the app's own icon files are gone.
     public static func leave(for info: ArchiveInfo, archivePath: String, launcher: URL? = nil) throws {
@@ -118,6 +128,10 @@ public enum Shortcut {
         }
         guard let launcher = launcher ?? defaultLauncher else { throw ArchiverError("The shortcut program is missing from App Archiver.") }
         guard !Paths.exists(info.item.path) else { throw ArchiverError("Something is already at \(info.item.path).") }
+        // A folder the restore puts back would exist because of the shortcut, and stop the restore.
+        guard info.roots.contains(info.item.path), !info.roots.contains(where: { $0 != info.item.path && Paths.isInside(info.item.path, $0) }) else {
+            throw ArchiverError("The archive puts back a folder the app is in, so a shortcut there would stop the restore.")
+        }
         let built = try build(appPath: info.item.path, name: info.item.name, bundleIdentifier: info.item.bundleIdentifier,
                               archiveID: info.id, archivePath: archivePath, fallbackIcon: Library.iconURL(for: info), launcher: launcher)
         try install(built, at: info.item.path)
@@ -129,6 +143,8 @@ public enum Shortcut {
         defer { try? FileManager.default.removeItem(at: built.deletingLastPathComponent()) }
         guard !Paths.exists(path) else { throw ArchiverError("\(path) already exists.") }
         do {
+            // The folder the app was in may have gone with it. A restore would make it again too.
+            try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
             try FileManager.default.moveItem(atPath: built.path, toPath: path)
         } catch {
             throw ArchiverError("App Archiver can't write to \((path as NSString).deletingLastPathComponent): \(error.localizedDescription)")
