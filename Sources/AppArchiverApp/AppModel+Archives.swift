@@ -78,7 +78,7 @@ extension AppModel {
 
     /// Archives that a newer intact archive of the same app makes unneeded, across every app.
     var olderArchives: [LibraryEntry] {
-        AppRow.make(installed: installed, archives: archives).flatMap { AppRow.olderArchives(in: $0.archives) }.filter(isUsable)
+        allRows.flatMap { AppRow.olderArchives(in: $0.archives) }.filter(isUsable)
     }
 
     /// Moves each archive to the Trash. Returns what went wrong, if anything.

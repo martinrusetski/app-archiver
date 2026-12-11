@@ -27,14 +27,7 @@ struct LibraryView: View {
     @AppStorage("showInspector") private var showInspector = true
     @AppStorage("inspectorWidth") private var inspectorWidth = 340.0
 
-    private var allRows: [AppRow] { AppRow.make(installed: model.installed, archives: model.archives) }
-
-    private var rows: [AppRow] {
-        allRows
-            .filter { filter.includes($0) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
-            // By name within equal sizes, so apps that are only archived keep a steady order.
-            .sorted(using: model.sortOrder + [KeyPathComparator(\AppRow.name)])
-    }
+    private var rows: [AppRow] { model.visibleRows(filter: filter, search: search) }
 
     /// The selected rows the list shows, in its order.
     private var selectedRows: [AppRow] { rows.filter { model.selection.contains($0.id) } }

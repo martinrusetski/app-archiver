@@ -8,8 +8,12 @@ struct ReviewSheet: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var plan: Plan?
-    @State private var planError: String?
+    /// The app's row in the list. Its plan is the one the details panel shows, kept up to date
+    /// with the user's choices, so the sheet uses it instead of walking every file again.
+    private var row: InstalledItem? { model.installed.first { $0.id == item.path } }
+    /// Only a plan that read the app's own files is complete enough to archive with.
+    private var plan: Plan? { row?.plan.flatMap { $0.readAppFiles ? $0 : nil } }
+    private var planError: String? { row?.planError }
     @State private var destination: String?
     @State private var compression: CompressionChoice = .lzfse
     @State private var deleteOriginals = true
@@ -59,7 +63,12 @@ struct ReviewSheet: View {
         }
         .frame(width: 620, height: 600)
         .toolbar { actions }
-        .task(id: model.choices(for: item)) { await loadPlan() }
+        // The list's quick plan skips the app's own files. Complete it, once per plan the refresh makes.
+        .task(id: row?.plan?.readAppFiles == false) { await model.readAppFiles(of: item) }
+        .task(id: plan?.roots) {
+            guard let roots = plan?.roots else { return }
+            running = await Task.detached { ProcessCheck.processes(using: roots) }.value
+        }
         .onAppear { destination = defaultDestination }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // Back from System Settings, perhaps with the helper added.
@@ -239,17 +248,6 @@ struct ReviewSheet: View {
     private var canStart: Bool {
         guard let plan, let destination, running.isEmpty, canRead(plan), !helperNeedsAccess(plan) else { return false }
         return DestinationSection.isReachable(destination)
-    }
-
-    private func loadPlan() async {
-        do {
-            let newPlan = try await model.plan(item)
-            plan = newPlan
-            planError = nil
-            running = ProcessCheck.processes(using: newPlan.roots)
-        } catch {
-            planError = "\(error)"
-        }
     }
 
     private func addPath() {

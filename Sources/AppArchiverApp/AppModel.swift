@@ -5,8 +5,59 @@ import SwiftUI
 
 @MainActor @Observable
 final class AppModel {
-    var installed: [InstalledItem] = []
-    var archives: [LibraryEntry] = []
+    var installed: [InstalledItem] = [] {
+        didSet { rowsChanged() }
+    }
+    var archives: [LibraryEntry] = [] {
+        didSet { rowsChanged() }
+    }
+
+    // MARK: Rows
+
+    /// Goes up whenever the apps or the archives change, which makes the rows below stale.
+    @ObservationIgnored private var rowGeneration = 0
+    @ObservationIgnored private var rowCache: (generation: Int, rows: [AppRow])?
+    @ObservationIgnored private var visibleRowCache: (key: VisibleRowsKey, rows: [AppRow])?
+
+    private func rowsChanged() {
+        rowGeneration += 1
+        rowCache = nil
+        visibleRowCache = nil
+    }
+
+    /// Every app in the list, installed or archived. Built once per change to the apps or the
+    /// archives, not on every redraw: the list asks for it several times whenever anything changes,
+    /// such as a sheet opening.
+    var allRows: [AppRow] {
+        // Read both, so views that use the rows update when either changes.
+        let installed = installed
+        let archives = archives
+        if let rowCache, rowCache.generation == rowGeneration { return rowCache.rows }
+        let rows = AppRow.make(installed: installed, archives: archives)
+        rowCache = (rowGeneration, rows)
+        return rows
+    }
+
+    struct VisibleRowsKey: Equatable {
+        var generation: Int
+        var filter: ListFilter
+        var search: String
+        var sortOrder: [KeyPathComparator<AppRow>]
+    }
+
+    /// The rows the list shows, filtered and sorted. Kept like `allRows`.
+    func visibleRows(filter: ListFilter, search: String) -> [AppRow] {
+        let all = allRows
+        let key = VisibleRowsKey(generation: rowGeneration, filter: filter, search: search, sortOrder: sortOrder)
+        if let visibleRowCache, visibleRowCache.key == key { return visibleRowCache.rows }
+        let rows = all
+            .filter { filter.includes($0) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)) }
+            // By name within equal sizes, so apps that are only archived keep a steady order.
+            .sorted(using: sortOrder + [KeyPathComparator(\AppRow.name)])
+        visibleRowCache = (key, rows)
+        return rows
+    }
+
     /// The selected rows, saved so they're still selected after a relaunch.
     var selection: Set<AppRow.ID> = AppModel.savedSelection() {
         didSet { UserDefaults.standard.set(Array(selection), forKey: "selectedRows") }
