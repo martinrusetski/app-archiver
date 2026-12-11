@@ -224,12 +224,8 @@ public enum Planner {
                 plan.emptyFolders.insert(candidate.path)
             }
         }
-        if !externalLinks.isEmpty {
-            var examples = externalLinks.prefix(5).map { "  \($0.0) -> \($0.1)" }.joined(separator: "\n")
-            if externalLinks.count > 5 { examples += "\n  and \(externalLinks.count - 5) more" }
-            plan.warnings.append(
-                "\(externalLinks.count) symlink(s) point outside this archive. The links are archived, the files they point to are not:\n\(examples)"
-            )
+        if let warning = linkWarning(externalLinks, roots: roots, home: engine.home) {
+            plan.warnings.append(warning)
         }
         let home = (engine.home as NSString).appendingPathComponent("Library/Containers")
         if roots.contains(where: { Paths.isInside($0, home) }) {
@@ -255,6 +251,53 @@ public enum Planner {
         for name in names {
             walk((root as NSString).appendingPathComponent(name), unlisted: unlisted, visit)
         }
+    }
+
+    /// Says which symlinks point outside the archive. Links to the home folder and the folders
+    /// directly in it, as Wine makes for Desktop, Documents and the rest, are only named: those
+    /// folders stay, so the links work again after a restore. The others are listed, shortened,
+    /// since they may lead to data such as saves.
+    static func linkWarning(_ links: [(path: String, target: String)], roots: [String], home: String) -> String? {
+        guard !links.isEmpty else { return nil }
+        func inHome(_ target: String) -> Bool {
+            target == home || (target as NSString).deletingLastPathComponent == home
+        }
+        func tilde(_ path: String) -> String {
+            path == home ? "~" : Paths.isInside(path, home) ? "~" + path.dropFirst(home.count) : path
+        }
+        // From drive_c in a Wine prefix, otherwise from the folder being archived.
+        func short(_ path: String) -> String {
+            if let range = path.range(of: "/drive_c/") { return String(path[path.index(after: range.lowerBound)...]) }
+            guard let root = roots.filter({ Paths.isInside(path, $0) }).max(by: { $0.count < $1.count }) else { return tilde(path) }
+            return (root as NSString).lastPathComponent + path.dropFirst(root.count)
+        }
+        func list(_ names: [String]) -> String {
+            names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names.last!
+        }
+        let homeLinks = links.filter { inHome($0.target) }
+        let others = links.filter { !inHome($0.target) }
+        var lines = [links.count == 1
+            ? "1 link points outside this archive. The link is archived, but not what it points to."
+            : "\(links.count) links point outside this archive. The links are archived, but not what they point to."]
+        if !homeLinks.isEmpty {
+            let names = Set(homeLinks.map { $0.target == home ? "your home folder" : ($0.target as NSString).lastPathComponent }).sorted()
+            let lead = homeLinks.count == links.count ? (links.count == 1 ? "It leads" : "All lead")
+                : homeLinks.count == 1 ? "1 leads" : "\(homeLinks.count) lead"
+            let place = names == ["your home folder"] ? "your home folder"
+                : names.count == 1 ? "a folder in your home folder, \(names[0])" : "folders in your home folder: \(list(names))"
+            let stays = names.count == 1 && homeLinks.count == 1 ? "That folder stays where it is, so the link works again after a restore."
+                : names.count == 1 ? "That folder stays where it is, so the links work again after a restore."
+                : "Those folders stay where they are, so the links work again after a restore."
+            lines.append("\(lead) to \(place). \(stays)")
+        }
+        if !others.isEmpty {
+            let lead = others.count == links.count ? (links.count == 1 ? "It leads" : "They lead")
+                : others.count == 1 ? "1 leads" : "\(others.count) lead"
+            lines.append("\(lead) somewhere else, which may hold data such as saves. If \(others.count == 1 ? "that belongs" : "those belong") to the app, add \(others.count == 1 ? "it" : "them") so \(others.count == 1 ? "it's" : "they're") archived too:")
+            lines += others.prefix(5).map { "  \(short($0.path)) → \(tilde($0.target))" }
+            if others.count > 5 { lines.append("  and \(others.count - 5) more") }
+        }
+        return lines.joined(separator: "\n")
     }
 
     static func resolvedLinkTarget(_ path: String) -> String? {
