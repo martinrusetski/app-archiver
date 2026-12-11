@@ -40,12 +40,11 @@ struct ReviewSheet: View {
                     ))
                     .disabled(!blockedDeletes.isEmpty)
                     if let plan, Shortcut.canLeave(for: plan) {
-                        Toggle("Leave a shortcut where the app was", isOn: Binding(
-                            get: { leaveShortcut && deletesOriginals },
-                            set: { leaveShortcut = $0 }
-                        ))
-                        .disabled(!deletesOriginals)
-                        .help("A small app with \(item.name)'s name and icon, so the Dock, Launchpad and Spotlight still find it. Opening it opens App Archiver to restore \(item.name).")
+                        ShortcutToggle(
+                            title: "Leave a shortcut where the app was",
+                            isOn: $leaveShortcut, available: deletesOriginals,
+                            help: "A small app with \(item.name)'s name and icon, so the Dock, Launchpad and Spotlight still find it. Opening it opens App Archiver to restore \(item.name)."
+                        )
                     }
                 } footer: {
                     if let reason = blockedDeletes.first {
@@ -268,5 +267,24 @@ struct ReviewSheet: View {
                                      deleteOriginals: deletesOriginals, leaveShortcut: leaveShortcut && deletesOriginals)
         dismiss()
         model.archive([(plan, options)])
+    }
+}
+
+/// The shortcut switch, set in under the Trash switch it depends on: a shortcut takes the place
+/// of an app that went to the Trash, so with the originals kept it's off and says why.
+struct ShortcutToggle: View {
+    let title: String
+    @Binding var isOn: Bool
+    let available: Bool
+    let help: String
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { isOn && available }, set: { isOn = $0 })) {
+            Text(title)
+            if !available { Text("Needs the originals moved to the Trash") }
+        }
+        .disabled(!available)
+        .padding(.leading, 20)
+        .help(help)
     }
 }

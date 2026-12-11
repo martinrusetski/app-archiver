@@ -42,12 +42,11 @@ struct BatchReviewSheet: View {
                 Section {
                     Toggle("Move the originals to the Trash after each archive is verified", isOn: $deleteOriginals)
                     if ready.contains(where: { $0.plan.map(Shortcut.canLeave) == true }) {
-                        Toggle("Leave a shortcut where each app was", isOn: Binding(
-                            get: { leaveShortcut && deleteOriginals },
-                            set: { leaveShortcut = $0 }
-                        ))
-                        .disabled(!deleteOriginals)
-                        .help("A small app with the app's name and icon, so the Dock, Launchpad and Spotlight still find it. Opening it opens App Archiver to restore the app. Steam games don't get one.")
+                        ShortcutToggle(
+                            title: "Leave a shortcut where each app was",
+                            isOn: $leaveShortcut, available: deleteOriginals,
+                            help: "A small app with the app's name and icon, so the Dock, Launchpad and Spotlight still find it. Opening it opens App Archiver to restore the app. Steam games don't get one."
+                        )
                     }
                 }
             }
