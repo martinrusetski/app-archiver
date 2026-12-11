@@ -12,48 +12,45 @@ struct PathSections: View {
     let change: (ItemChoices) -> Void
 
     var body: some View {
-        ForEach(Candidate.Category.allCases, id: \.self) { category in
-            let candidates = plan.candidates.filter { $0.category == category }
-            let empty = Self.foldedEmptyFolders(candidates, in: plan)
-            if !candidates.isEmpty {
-                Section {
-                    ForEach(candidates.filter { c in !empty.contains { $0.path == c.path } }, id: \.path) { candidateRow($0) }
-                    if !empty.isEmpty { emptyFolderGroup(empty) }
-                } header: {
-                    HStack {
-                        Text(Self.title(of: category))
-                        if category == .app {
-                            Spacer()
-                            Button("Add…") { addPaths() }
-                                .controlSize(.small)
-                                .help("Add a folder or file the search didn't find, such as saves kept somewhere else")
-                        }
-                    }
-                } footer: {
-                    footer(for: category)
-                }
-            }
+        // One list, in order: the item, its settings and data, caches, system files, then what
+        // the user added. A note under a path says what it is when that matters.
+        let order = Candidate.Category.allCases
+        let candidates = plan.candidates.sorted {
+            (order.firstIndex(of: $0.category)!, $0.path) < (order.firstIndex(of: $1.category)!, $1.path)
         }
-        if !choices.extraPaths.isEmpty {
-            Section("Added by you") {
-                ForEach(choices.extraPaths, id: \.self) { path in
-                    row {
-                        Text(Self.short(path)).truncationMode(.middle).lineLimit(1).help(path)
-                    } size: {
-                        sizeLabel(path)
-                    } control: {
-                        Button {
-                            var new = choices
-                            new.extraPaths.removeAll { $0 == path }
-                            change(new)
-                        } label: {
-                            Image(systemName: "minus.circle")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Don't archive this path")
+        let empty = Self.foldedEmptyFolders(candidates, in: plan)
+        Section {
+            ForEach(candidates.filter { c in !empty.contains { $0.path == c.path } }, id: \.path) { candidateRow($0) }
+            if !empty.isEmpty { emptyFolderGroup(empty) }
+            ForEach(choices.extraPaths, id: \.self) { path in
+                row {
+                    Text(Self.short(path)).truncationMode(.middle).lineLimit(1).help(path)
+                    Text("Added by you").font(.caption).foregroundStyle(.secondary)
+                } size: {
+                    sizeLabel(path)
+                } control: {
+                    Button {
+                        var new = choices
+                        new.extraPaths.removeAll { $0 == path }
+                        change(new)
+                    } label: {
+                        Image(systemName: "minus.circle")
                     }
+                    .buttonStyle(.borderless)
+                    .help("Don't archive this path")
                 }
             }
+        } header: {
+            HStack {
+                Text("What goes in the archive")
+                Spacer()
+                Button("Add…") { addPaths() }
+                    .controlSize(.small)
+                    .help("Add a folder or file the search didn't find, such as saves kept somewhere else")
+            }
+        } footer: {
+            Text("Switched-off paths stay as they are and aren't archived.")
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -80,15 +77,11 @@ struct PathSections: View {
         let required = plan.requiredRoots.contains(candidate.path)
         return row {
             Text(Self.short(candidate.path)).truncationMode(.middle).lineLimit(1)
-            Group {
-                if let others = plan.sharedWith[candidate.path] {
-                    Text("Also used by \(others.joined(separator: ", ")). Archived, but stays.")
-                } else if !required && !candidate.isConfident {
-                    Text(candidate.reason)
-                }
+            if let note = note(for: candidate, required: required) {
+                Text(note.text)
+                    .font(.caption)
+                    .foregroundStyle(note.isGuess ? Color.orange : Color.secondary)
             }
-            .font(.caption)
-            .foregroundStyle(candidate.isConfident ? Color.secondary : Color.orange)
         } size: {
             sizeLabel(candidate.path)
         } control: {
@@ -105,6 +98,24 @@ struct PathSections: View {
             .disabled(required || !candidate.isSelectable)
         }
         .help("\(candidate.path)\n\(candidate.reason)")
+    }
+
+    /// What the path is, when that matters: a guess, a path other apps share, a cache, or a system file.
+    private func note(for candidate: Candidate, required: Bool) -> (text: String, isGuess: Bool)? {
+        if let others = plan.sharedWith[candidate.path] {
+            return ("Also used by \(others.joined(separator: ", ")). Archived, but stays.", false)
+        }
+        if !required && !candidate.isConfident {
+            // Once ticked, drop the advice to tick it.
+            let ticked = plan.roots.contains(candidate.path)
+            let reason = ticked ? candidate.reason.components(separatedBy: " Tick it").first ?? candidate.reason : candidate.reason
+            return (reason, !ticked)
+        }
+        switch candidate.category {
+        case .caches: return ("Cache or log. The app makes it again.", false)
+        case .system: return (helperRunning ? "System file" : "System file. Needs the helper: install it in Settings, or switch this off.", false)
+        case .app, .data: return nil
+        }
     }
 
     /// Empty folders the user can untick, when there are several. They're shown as one row.
@@ -154,16 +165,6 @@ struct PathSections: View {
     }
 
     @ViewBuilder
-    private func footer(for category: Candidate.Category) -> some View {
-        switch category {
-        case .system where !helperRunning:
-            Text("These need the helper. Install it in Settings, or untick them.")
-                .foregroundStyle(.secondary)
-        default:
-            EmptyView()
-        }
-    }
-
     private func addPaths() {
         let new = Self.choosePaths(for: item, excluding: choices.extraPaths)
         guard !new.isEmpty else { return }
@@ -183,15 +184,6 @@ struct PathSections: View {
         panel.message = "Choose folders or files to archive with \(item.name)"
         guard panel.runModal() == .OK else { return [] }
         return panel.urls.map(\.path).filter { !existing.contains($0) }
-    }
-
-    static func title(of category: Candidate.Category) -> String {
-        switch category {
-        case .app: return "What goes in the archive"
-        case .data: return "Settings and data"
-        case .caches: return "Caches and logs"
-        case .system: return "System files"
-        }
     }
 
     static func short(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
