@@ -8,14 +8,18 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent {
-                    Button("Choose…") { chooseDefaultFolder() }
-                } label: {
-                    Text("Default folder")
-                    Text(Locations.label(for: model.defaultFolder, markUnreachable: true))
-                        .truncationMode(.middle)
-                        .help(model.defaultFolder)
+                ForEach(folders, id: \.self) { folder in
+                    folderRow(folder)
                 }
+                Button("Add Folder…") {
+                    if let folder = AppModel.chooseArchiveFolder() { Task { await model.addArchiveFolder(folder) } }
+                }
+                .help("List the archives in another folder, such as one on an external drive")
+            } header: {
+                Text("Archive folders")
+            } footer: {
+                Text("App Archiver lists the archives in these folders, and new archives go to the default one. Removing a folder only stops listing it. Nothing is deleted.")
+                    .foregroundStyle(.secondary)
             }
 
             Section {
@@ -85,6 +89,40 @@ struct SettingsView: View {
         case .unavailable(let reason): return reason
         case .failed(let reason): return "Couldn't install it: \(reason)"
         default: return "Needed for files that need admin rights."
+        }
+    }
+
+    /// The default folder first, then the others by name.
+    private var folders: [String] {
+        [model.defaultFolder] + model.archiveFolders.filter { $0 != model.defaultFolder }
+            .sorted { Locations.label(for: $0).localizedStandardCompare(Locations.label(for: $1)) == .orderedAscending }
+    }
+
+    private func folderRow(_ folder: String) -> some View {
+        let isDefault = folder == model.defaultFolder
+        let count = model.archives.filter { $0.folder == folder }.count
+        let archives = count == 0 ? "No archives" : count == 1 ? "1 archive" : "\(count) archives"
+        return LabeledContent {
+            HStack(spacing: 8) {
+                if isDefault {
+                    Button("Choose…") { chooseDefaultFolder() }
+                        .help("Make another folder the default")
+                } else {
+                    Button("Make Default") { Task { await model.setDefaultFolder(folder) } }
+                    Button {
+                        Task { await model.removeArchiveFolder(folder) }
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Stop listing this folder and its archives. Nothing is deleted.")
+                }
+            }
+        } label: {
+            Text(Locations.label(for: folder, markUnreachable: true))
+                .truncationMode(.middle)
+                .help(folder)
+            Text(isDefault ? "Default · \(archives)" : archives)
         }
     }
 

@@ -16,7 +16,7 @@ App Archiver moves an app and everything that belongs to it into one archive in 
 - CrossOver bottles, which can be 20 GB or more.
 - Native macOS apps, including big ones that install files under `/Library`: Adobe apps, Microsoft Office, DaVinci Resolve, BlueStacks.
 - Steam games, with Steam's record that they're installed and their Workshop items, so Steam doesn't download them again.
-- Destinations: any folder, including one on an external drive or one a sync service such as iCloud Drive, Dropbox or Google Drive keeps. A default folder is set in Settings; each archive can go elsewhere.
+- Destinations: any folder, including one on an external drive or one a sync service such as iCloud Drive, Dropbox or Google Drive keeps. A default folder is set in Settings; each archive can go elsewhere. Settings lists the folders the library scans, with the default first and each one's archive count; folders can be added, made the default, or removed, which only stops listing them and their archives.
 - Restore on the same Mac, under the same user account, at the original paths.
 
 ### Out of scope

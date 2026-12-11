@@ -73,11 +73,6 @@ struct ArchiveMenuItems: View {
         }
         .disabled(!usable)
         Divider()
-        Button("Stop Listing “\(Locations.label(for: entry.folder))”") {
-            Task { await model.removeArchiveFolder(entry.folder) }
-        }
-        .help("Stops showing this folder's archives. Doesn't delete anything.")
-        Divider()
         Button("Move Archive to Trash…", role: .destructive) { model.deleteRequest = entry }.disabled(!usable)
     }
 }

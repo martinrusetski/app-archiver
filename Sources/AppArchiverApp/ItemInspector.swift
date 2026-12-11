@@ -58,8 +58,10 @@ struct ItemInspector: View {
                 PathSections(item: item, plan: plan, choices: model.choices(for: item), helperRunning: model.helper.isRunning) { choices in
                     Task { await model.setChoices(choices, for: item) }
                 }
-                if !model.choices(for: item).isEmpty || model.choicesError != nil {
-                    choicesSection
+                if let error = model.choicesError {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
                 }
                 if !plan.warnings.isEmpty || signatureProblem != nil {
                     warningsSection(plan)
@@ -166,20 +168,6 @@ struct ItemInspector: View {
             }
             LabeledContent("Contents") {
                 Text("\(plan.files.formatted()) files, \(plan.directories.formatted()) folders").monospacedDigit()
-            }
-        }
-    }
-
-    private var choicesSection: some View {
-        Section("Your changes") {
-            if let error = model.choicesError {
-                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                Button("Use the Found Paths Only") {
-                    Task { await model.setChoices(ItemChoices(), for: item) }
-                }
-                .help("Put back the ticks App Archiver chose and remove the paths you added")
             }
         }
     }

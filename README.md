@@ -30,7 +30,7 @@ The main window lists every app on your Mac, plus the ones that exist only in ar
 
 Select an app to see what belongs to it in the panel on the right. App Archiver searches `~/Library` and `/Library` for files named after the app, its bundle ID or its developer, and ticks the ones it's sure about. Caches and guesses start unticked. You can tick, untick or add folders, and it remembers your choices.
 
-Click **Archive** to review what will be saved and choose a folder. The default folder is set in Settings. App Archiver writes the archive, reads it back to check it, and, if you ask it to, moves the originals to the Trash. To get the app back, select it and click **Restore**.
+Click **Archive** to review what will be saved and choose a folder. The default folder is set in Settings, which also lists every folder App Archiver looks in for archives. Add a folder there, such as one on an external drive, or remove one you no longer use. Removing a folder only stops listing its archives. App Archiver writes the archive, reads it back to check it, and, if you ask it to, moves the originals to the Trash. To get the app back, select it and click **Restore**.
 
 When the originals go to the Trash, App Archiver can leave a shortcut where the app was: a small app with the same name and the app's icon in gray with an archive badge, so the Dock, Launchpad and Spotlight still find it and it's clear the app isn't here. Opening the shortcut opens App Archiver at the app's archive, ready to restore. Turn it on with **Leave a shortcut where the app was** in the archive sheet, or add one later from an archived app's details. A restore replaces the shortcut with the app. Steam games and PlayCover apps don't get one.
 
