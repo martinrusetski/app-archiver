@@ -51,6 +51,9 @@ public struct Discovery: Sendable {
     let listings: [String: [Entry]]
     /// Lowercased name to entries, per folder, for exact lookups.
     let byName: [String: [String: [Entry]]]
+    /// Names reduced to lowercase letters and digits, to entries, per folder searched by name.
+    /// Finds developer folders such as "MacNativeGames" from a bundle ID's "macnativegames".
+    let byKey: [String: [String: [Entry]]]
     let launchAgents: [(plist: String, program: String)]
     let receipts: Receipts
     let families: [Family]
@@ -101,6 +104,7 @@ public struct Discovery: Sendable {
         ]
         var listings: [String: [Entry]] = [:]
         var byName: [String: [String: [Entry]]] = [:]
+        var byKey: [String: [String: [Entry]]] = [:]
         for folder in folders {
             let entries = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
                 .filter { !$0.hasPrefix(".") }
@@ -108,9 +112,11 @@ public struct Discovery: Sendable {
                 .sorted { $0.lower < $1.lower }
             listings[folder.path] = entries
             byName[folder.path] = Dictionary(grouping: entries, by: \.lower)
+            if folder.byName { byKey[folder.path] = Dictionary(grouping: entries) { Self.key($0.name) } }
         }
         self.listings = listings
         self.byName = byName
+        self.byKey = byKey
 
         var agents: [(String, String)] = []
         for folder in folders where folder.path.hasSuffix("/LaunchAgents") || folder.path.hasSuffix("/LaunchDaemons") {
@@ -186,6 +192,11 @@ public struct Discovery: Sendable {
         return (plist["ProgramArguments"] as? [String])?.first
     }
 
+    /// The name in lowercase letters and digits only, so "Team Cherry" matches "teamcherry".
+    static func key(_ name: String) -> String {
+        String(name.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+    }
+
     /// Entries of `folder` whose lowercased name starts with `prefix`.
     func entries(in folder: String, prefix: String) -> ArraySlice<Entry> {
         guard let entries = listings[folder], !prefix.isEmpty else { return [] }
@@ -216,10 +227,12 @@ public struct Discovery: Sendable {
         guesses.subtract(names)
 
         var found: [String: Candidate] = [:]
-        func add(_ folder: Folder, _ entry: Entry, confident: Bool, reason: String) {
-            let path = (folder.path as NSString).appendingPathComponent(entry.name)
+        func add(_ path: String, _ category: Candidate.Category, confident: Bool, reason: String) {
             if let existing = found[path], existing.isConfident || !confident { return }
-            found[path] = Candidate(path: path, category: folder.category, isConfident: confident, reason: reason)
+            found[path] = Candidate(path: path, category: category, isConfident: confident, reason: reason)
+        }
+        func add(_ folder: Folder, _ entry: Entry, confident: Bool, reason: String) {
+            add((folder.path as NSString).appendingPathComponent(entry.name), folder.category, confident: confident, reason: reason)
         }
         for folder in folders {
             if let bundleID, let original = item.bundleIdentifier {
@@ -256,6 +269,10 @@ public struct Discovery: Sendable {
                 } }
             }
         }
+        let taken = Set(found.values.filter(\.isConfident).map(\.path))
+        for match in developerFolders(for: item, names: names, guesses: guesses, taken: taken) {
+            add(match.path, match.category, confident: match.confident, reason: match.reason)
+        }
         for receipt in receipts.candidates(for: item.path) where found[receipt.path]?.isConfident != true {
             let category: Candidate.Category = Paths.isInside(receipt.path, userLibrary) ? .data : .system
             let reason = receipt.isConfident
@@ -278,6 +295,47 @@ public struct Discovery: Sendable {
         return found.values
             .filter { !Paths.isInside($0.path, item.path) && !Paths.isInside(item.path, $0.path) }
             .sorted { $0.path < $1.path }
+    }
+}
+
+extension Discovery {
+    /// Developers often keep each app's files in a folder of its own inside one named after the
+    /// developer, as the middle of the bundle ID says: org.macnativegames.botw keeps them in
+    /// "MacNativeGames/BotW", and Unity games in "<Company>/<Product>". A subfolder named after the
+    /// app, or after the end of the bundle ID, is confident: together with the developer folder it
+    /// spells out the bundle ID. One named after the executable is a guess. Apps in a family are
+    /// left to the family's rules.
+    fileprivate func developerFolders(
+        for item: Item, names: Set<String>, guesses: Set<String>, taken: Set<String>
+    ) -> [(path: String, category: Candidate.Category, confident: Bool, reason: String)] {
+        // A family's rules know its developer folders better, such as Adobe's folders shared by versions.
+        guard let original = item.bundleIdentifier, !families.contains(where: { $0.contains(item) }) else { return [] }
+        let parts = original.split(separator: ".").map(String.init)
+        guard parts.count >= 3 else { return [] }
+        var matches: [(path: String, category: Candidate.Category, confident: Bool, reason: String)] = []
+        let last = Self.key(parts[parts.count - 1])
+        let confidentKeys = Set(names.map(Self.key) + (last.count >= 3 ? [last] : [])).filter { !$0.isEmpty }
+        let guessKeys = Set(guesses.map(Self.key)).subtracting(confidentKeys).filter { $0.count >= 4 }
+        for folder in folders where folder.byName {
+            for developer in Set(parts.dropFirst().dropLast().map(Self.key)) where developer.count >= 3 {
+                for entry in byKey[folder.path]?[developer] ?? [] {
+                    let developerPath = (folder.path as NSString).appendingPathComponent(entry.name)
+                    // Taken whole already, such as a folder named after the app that is also the developer's.
+                    if taken.contains(developerPath) { continue }
+                    let inside = ((try? FileManager.default.contentsOfDirectory(atPath: developerPath)) ?? []).filter { !$0.hasPrefix(".") }
+                    for name in inside {
+                        let path = (developerPath as NSString).appendingPathComponent(name)
+                        let key = Self.key(name)
+                        if confidentKeys.contains(key) {
+                            matches.append((path, folder.category, true, "In \(entry.name), the developer's folder, named after the app"))
+                        } else if guessKeys.contains(key) {
+                            matches.append((path, folder.category, false, "In \(entry.name), the developer's folder. Name looks like the app's. Tick it if it belongs to the app"))
+                        }
+                    }
+                }
+            }
+        }
+        return matches
     }
 }
 

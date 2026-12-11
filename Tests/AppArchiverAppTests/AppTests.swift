@@ -72,7 +72,9 @@ struct TextTests {
         #expect(LastOpened.text(now.addingTimeInterval(-86_400), now: now) == "Yesterday")
         #expect(LastOpened.text(now.addingTimeInterval(-5 * 86_400), now: now) == "5 days ago")
         #expect(LastOpened.text(now.addingTimeInterval(-21 * 86_400), now: now) == "3 weeks ago")
-        #expect(LastOpened.text(now.addingTimeInterval(-90 * 86_400), now: now) == "3 months ago")
+        // Calendar months: 90 days before 11 December is only 2 months ago.
+        let threeMonths = Calendar.current.date(byAdding: .month, value: -3, to: now)!
+        #expect(LastOpened.text(threeMonths, now: now) == "3 months ago")
         #expect(LastOpened.text(now.addingTimeInterval(-800 * 86_400), now: now) == "2 years ago")
     }
 

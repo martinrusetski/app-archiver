@@ -142,6 +142,30 @@ struct NativeTests {
         #expect(custom.roots == [fixture.app, "\(lib)/Caches/com.example.TestAppMac"])
     }
 
+    /// Files in a folder named after the developer, as org.macnativegames.botw keeps them in "MacNativeGames/BotW".
+    @Test func findsTheAppsFolderInsideTheDevelopersFolder() throws {
+        let fixture = try NativeFixture()
+        defer { fixture.cleanUp() }
+        let lib = fixture.library
+        try NativeFixture.write("\(lib)/Application Support/Example/Test-App-Mac/save.dat", Data([1]))
+        try NativeFixture.write("\(lib)/Application Support/Example/Other/save.dat", Data([2]))
+        try NativeFixture.write("\(lib)/Application Support/Example/install-id.txt", Data([3]))
+        try NativeFixture.write("\(lib)/Caches/Example/Test_App/cache.bin", Data([4]))
+        try NativeFixture.write("\(lib)/Application Support/Example/TestAppMacOS/x", Data([6]))
+        try NativeFixture.write("\(lib)/Application Support/Elsewhere/TestAppMac/save.dat", Data([5]))
+        let plan = try fixture.plan()
+        let byPath = Dictionary(uniqueKeysWithValues: plan.candidates.map { ($0.path, $0) })
+
+        #expect(byPath["\(lib)/Application Support/Example/Test-App-Mac"]?.isConfident == true, "the end of the bundle ID")
+        #expect(plan.roots.contains("\(lib)/Application Support/Example/Test-App-Mac"))
+        #expect(byPath["\(lib)/Caches/Example/Test_App"]?.isConfident == true, "the app's name, spelled another way")
+        #expect(byPath["\(lib)/Caches/Example/Test_App"]?.includedByDefault == false, "caches still start unticked")
+        #expect(byPath["\(lib)/Application Support/Example/TestAppMacOS"] == nil, "only whole names match")
+        #expect(byPath["\(lib)/Application Support/Example/Other"] == nil, "another app's folder")
+        #expect(byPath["\(lib)/Application Support/Example"] == nil, "the developer's folder stays")
+        #expect(byPath["\(lib)/Application Support/Elsewhere/TestAppMac"] == nil, "only in the developer's folder")
+    }
+
     @Test func archiveKeepsSharedPathsAndRestoresEverything() throws {
         let fixture = try NativeFixture()
         defer { fixture.cleanUp() }
