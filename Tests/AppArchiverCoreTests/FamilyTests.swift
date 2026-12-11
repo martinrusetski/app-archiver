@@ -84,8 +84,13 @@ extension NativeTests {
 }
 
 extension NativeTests {
-    /// An app changed after it was signed gets a warning: macOS refuses to open a restored copy.
-    @Test func changedSignedAppsAreFlagged() throws {
+    /// Only ad hoc signatures are let through: a developer's signature, like Apple's on Calculator, isn't one.
+    @Test func developerSignaturesAreNotAdHoc() {
+        #expect(!CodeSignature.isAdHoc(at: "/System/Applications/Calculator.app"))
+    }
+
+    /// An app signed ad hoc, as wrappers are, opens when restored even after its files changed.
+    @Test func changedAdHocAppsAreNotFlagged() throws {
         let fixture = try NativeFixture()
         defer { fixture.cleanUp() }
         let app = fixture.app
@@ -102,7 +107,8 @@ extension NativeTests {
         sign.waitUntilExit()
         #expect(sign.terminationStatus == 0)
         #expect(CodeSignature.problem(at: app) == nil)
+        #expect(CodeSignature.isAdHoc(at: app))
         try NativeFixture.write("\(app)/Contents/Resources/data.txt", Data("patched".utf8))
-        #expect(CodeSignature.problem(at: app) != nil)
+        #expect(CodeSignature.problem(at: app) == nil)
     }
 }

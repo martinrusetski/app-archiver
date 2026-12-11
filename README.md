@@ -92,7 +92,7 @@ Dropbox and Google Drive folders have no Trash on the Mac, so App Archiver won't
 
 ## Known limits
 
-- An app modified after its developer signed it opens fine where it was installed, but macOS may refuse to open the restored copy. Restored files get a `com.apple.provenance` attribute that can't be removed, which makes macOS check the app's signature again. The review screen warns you about these apps.
+- An app modified after its developer signed it opens fine where it was installed, but macOS may refuse to open the restored copy. Restored files get a `com.apple.provenance` attribute that can't be removed, which makes macOS check the app's signature again. The review screen warns you about these apps. Apps signed only ad hoc, such as Sikarugir and Wineskin wrappers, aren't flagged: they open after a restore even when their files changed.
 - Restores only work for the same user that made the archive, at the original paths. Those can be on another drive, which must be connected.
 - Steam games need Steam to play after a restore. Steam's own archive leaves the games out, since they're listed on their own.
 - Quit CrossOver programs before you archive a bottle. App Archiver can miss a Windows program that runs from a different folder.
