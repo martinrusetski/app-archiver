@@ -47,12 +47,19 @@ public struct ArchiveOptions: Sendable {
     /// Part size in bytes. nil picks one for the destination's file system.
     public var partSize: Int64?
     public var deleteOriginals: Bool
+    /// Leave a shortcut where the app was, once it's in the Trash. See `Shortcut`.
+    public var leaveShortcut: Bool
+    /// The program the shortcut runs. Nil uses the one next to the running program.
+    public var shortcutLauncher: URL?
 
-    public init(destination: URL, compression: CompressionChoice = .lzfse, partSize: Int64? = nil, deleteOriginals: Bool = false) {
+    public init(destination: URL, compression: CompressionChoice = .lzfse, partSize: Int64? = nil, deleteOriginals: Bool = false,
+                leaveShortcut: Bool = false, shortcutLauncher: URL? = nil) {
         self.destination = destination
         self.compression = compression
         self.partSize = partSize
         self.deleteOriginals = deleteOriginals
+        self.leaveShortcut = leaveShortcut
+        self.shortcutLauncher = shortcutLauncher
     }
 }
 
@@ -64,6 +71,10 @@ public struct ArchiveResult: Sendable {
     public var deletedRoots: [String]
     /// Where they are in the Trash.
     public var trashedPaths: [String] = []
+    /// Where the shortcut to the archive went, if one was left.
+    public var shortcutPath: String?
+    /// Why a shortcut that was asked for wasn't left.
+    public var shortcutProblem: String?
 
     /// The folders in the Trash that hold the originals, one for each volume they were on.
     public var trashFolders: [String] {
@@ -100,6 +111,8 @@ public enum Archiver {
             throw ArchiverError(HelperInfo.fullDiskAccessHint)
         }
         try ensureNotRunning(plan.roots)
+        // Asked now, while the app is still there to look at.
+        let leavesShortcut = options.leaveShortcut && options.deleteOriginals && Shortcut.canLeave(for: plan)
         if options.deleteOriginals {
             let blocked = plan.deleteBlockers(helperInstalled: Privileges.helper != nil).sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }
             guard blocked.isEmpty else {
@@ -256,7 +269,25 @@ public enum Archiver {
             }
         }
         journal.finish(entry)
-        return ArchiveResult(package: package, info: info, verification: report, deletedRoots: deleted, trashedPaths: trashed)
+        var result = ArchiveResult(package: package, info: info, verification: report, deletedRoots: deleted, trashedPaths: trashed)
+        if leavesShortcut, deleted.contains(plan.item.path) {
+            events.step("Leaving a shortcut to the archive")
+            do {
+                // Built from the copy in the Trash, which still has the app's icon files.
+                let trashedApp = zip(deleted, trashed).first { $0.0 == plan.item.path }?.1 ?? plan.item.path
+                guard let launcher = options.shortcutLauncher ?? Shortcut.defaultLauncher else {
+                    throw ArchiverError("The shortcut program is missing from App Archiver.")
+                }
+                let built = try Shortcut.build(appPath: trashedApp, name: plan.item.name, bundleIdentifier: plan.item.bundleIdentifier,
+                                               archiveID: info.id, archivePath: package.url.path,
+                                               fallbackIcon: package.iconURL, launcher: launcher)
+                try Shortcut.install(built, at: plan.item.path)
+                result.shortcutPath = plan.item.path
+            } catch {
+                result.shortcutProblem = "\(error)"
+            }
+        }
+        return result
     }
 
     static func ensureNotRunning(_ roots: [String]) throws {

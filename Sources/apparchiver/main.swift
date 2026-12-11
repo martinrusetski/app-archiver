@@ -11,10 +11,12 @@ Usage:
       Show what archiving <item> would include, its size and warnings.
       For apps, it lists every path found in the Library folders: [x] goes in the archive.
   apparchiver archive <item> [--to FOLDER] [--include PATH]... [--with PATH]... [--without PATH]...
-                      [--delete-originals] [--yes] [--compression lzfse|lzma] [--part-size SIZE]
+                      [--delete-originals [--shortcut]] [--yes] [--compression lzfse|lzma] [--part-size SIZE]
       Write <item> to FOLDER as one .apparchive, read it back and check it. Without --to, it
       goes to the default folder set in the app's Settings.
       With --delete-originals, move the originals to the Trash after the check passes.
+      With --shortcut too, leave a shortcut where the app was: opening it opens App Archiver to
+      restore the app. A restore replaces the shortcut.
   apparchiver verify <archive> [--against-disk]
       Read an archive back and check every part and entry.
   apparchiver info <archive>
@@ -272,7 +274,7 @@ func run() throws {
         printPlan(try makePlan(item, engine: engine, args: args))
 
     case "archive":
-        try args.check(allowedFlags: ["--delete-originals", "--yes"],
+        try args.check(allowedFlags: ["--delete-originals", "--shortcut", "--yes"],
                        allowedOptions: ["--include", "--with", "--without", "--to", "--compression", "--part-size"], positionalCount: 1)
         let destination = args.value("--to").map(Paths.absolute) ?? Library().defaultFolder
         if !FileManager.default.fileExists(atPath: destination) {
@@ -301,7 +303,8 @@ func run() throws {
             return
         }
         let options = ArchiveOptions(destination: URL(fileURLWithPath: destination),
-                                     compression: compression, partSize: partSize, deleteOriginals: deleteOriginals)
+                                     compression: compression, partSize: partSize, deleteOriginals: deleteOriginals,
+                                     leaveShortcut: args.has("--shortcut"))
         let result = try Archiver.archive(plan, options: options, events: output.events)
         try? Library().addFolder(options.destination.path)
         output.endLine()
@@ -315,6 +318,11 @@ func run() throws {
             for folder in result.trashFolders { print("  In the Trash: \(folder)") }
             let kept = plan.roots.filter { !result.deletedRoots.contains($0) }
             if !kept.isEmpty { print("  Kept \(kept.count) shared path(s) other apps use.") }
+        }
+        if let shortcut = result.shortcutPath {
+            print("  Left a shortcut at \(shortcut). Opening it opens App Archiver to restore the app.")
+        } else if let problem = result.shortcutProblem {
+            print("  Didn't leave a shortcut: \(problem)")
         }
 
     case "verify":

@@ -197,6 +197,11 @@ struct ArchiveInspector: View {
 
     private var newest: LibraryEntry { row.archives[0] }
     private var item: ArchiveInfo.ItemInfo { newest.info.item }
+    /// A Mac app, not a Steam game, whose old path is free or holds its shortcut.
+    private var canHaveShortcut: Bool {
+        Profile.Kind(rawValue: item.kind).map { Shortcut.suits(profile: item.profile, kind: $0, path: item.path) } == true
+            && (model.shortcuts[item.path] != nil || !Paths.exists(item.path))
+    }
 
     var body: some View {
         Form {
@@ -215,6 +220,24 @@ struct ArchiveInspector: View {
                 }
                 if let id = item.bundleIdentifier {
                     LabeledContent("Bundle ID") { Text(id).textSelection(.enabled) }
+                }
+                if canHaveShortcut {
+                    LabeledContent("Shortcut") {
+                        HStack(spacing: 6) {
+                            if model.shortcuts[item.path] != nil {
+                                Text("Where it was")
+                                Button("Remove") { Task { await model.removeShortcut(at: item.path) } }
+                                    .controlSize(.small)
+                                    .help("Remove the shortcut at \(item.path). The archive stays.")
+                            } else {
+                                Text("None").foregroundStyle(.secondary)
+                                Button("Add") { Task { await model.leaveShortcut(for: newest) } }
+                                    .controlSize(.small)
+                                    .disabled(!model.isUsable(newest))
+                                    .help("Leave a shortcut at \(item.path). Opening it opens App Archiver to restore \(item.name).")
+                            }
+                        }
+                    }
                 }
             }
             ArchivesSection(archives: row.archives, installedVersion: nil, isInstalled: false)

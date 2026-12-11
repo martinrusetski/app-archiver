@@ -26,6 +26,10 @@ final class AppModel {
     /// Check All Archives waits for the user to confirm.
     var isConfirmingCheckAll = false
     var alertMessage: String?
+    /// A shortcut was opened whose archive App Archiver can't find. Holds the shortcut's path.
+    var orphanedShortcut: String?
+    /// Shortcuts left where archived apps were, by path.
+    var shortcuts: [String: Shortcut.Target] = [:]
     var isRefreshing = false
     /// Something changed while a refresh was running, such as a restore finishing after the
     /// refresh had looked at the disk. The running refresh stops and starts over.
@@ -136,8 +140,14 @@ final class AppModel {
         // A plan started for a changed choice while this refresh runs is newer than this refresh's.
         let generations = planGeneration
         let changes = archiveChanges
-        let listed = await Task.detached { library.entries() }.value
-        if changes == archiveChanges { archives = listed }
+        let (listed, shortcuts) = await Task.detached {
+            let entries = library.entries()
+            return (entries, Self.shortcuts(for: entries))
+        }.value
+        if changes == archiveChanges {
+            archives = listed
+            self.shortcuts = shortcuts
+        }
         archiveFolders = library.folders
 
         // Work out sizes a few items at a time. Big apps take a while to walk.

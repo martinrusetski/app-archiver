@@ -1,0 +1,223 @@
+import AppKit
+import CoreServices
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+/// A small app App Archiver leaves where an archived app was. It has the app's name and icon, so
+/// the Dock, Launchpad and Spotlight still show the app. Opening it opens App Archiver at the
+/// app's archive, to restore it.
+///
+/// It has its own bundle identifier, so the App Store, updaters and other apps don't take it for
+/// the real app.
+public enum Shortcut {
+    /// The Info.plist key that marks a shortcut. Its value holds `Key`s.
+    public static let marker = "AppArchiverShortcut"
+    public enum Key {
+        public static let archiveID = "ArchiveID"
+        public static let archivePath = "ArchivePath"
+        public static let bundleIdentifier = "OriginalBundleIdentifier"
+    }
+    public static let executableName = "AppArchiverShortcut"
+    static let identifierPrefix = "app.apparchiver.shortcut."
+    /// Bigger asset catalogs hold more than the icon, so the shortcut makes its own icon instead.
+    static let largestAssetCatalog: Int64 = 30 << 20
+
+    /// What a shortcut found on disk points at.
+    public struct Target: Sendable, Equatable {
+        public var archiveID: String
+        public var archivePath: String?
+        public var bundleIdentifier: String?
+    }
+
+    /// The program shortcuts run, next to the program that's running.
+    public static var defaultLauncher: URL? {
+        guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() else { return nil }
+        let launcher = executable.deletingLastPathComponent().appendingPathComponent(executableName)
+        return FileManager.default.isExecutableFile(atPath: launcher.path) ? launcher : nil
+    }
+
+    /// Whether an item of this kind can have a shortcut: a Mac app. Not Steam games, which Steam
+    /// would take for installed, nor iOS apps, which PlayCover runs.
+    public static func suits(profile: String, kind: Profile.Kind, path: String) -> Bool {
+        kind == .appBundle && !["steam", "playcover"].contains(profile) && path.hasSuffix(".app")
+    }
+
+    /// Whether archiving the plan can leave a shortcut: a Mac app whose bundle goes to the Trash.
+    public static func canLeave(for plan: Plan) -> Bool {
+        let item = plan.item
+        return suits(profile: item.profile.id, kind: item.profile.kind, path: item.path)
+            && FileManager.default.fileExists(atPath: (item.path as NSString).appendingPathComponent("Contents/Info.plist"))
+            && plan.rootsToDelete.contains(item.path)
+    }
+
+    /// The shortcut's target, or nil when `path` isn't a shortcut.
+    public static func target(at path: String) -> Target? {
+        let plist = (path as NSString).appendingPathComponent("Contents/Info.plist")
+        guard path.hasSuffix(".app"), let info = NSDictionary(contentsOfFile: plist),
+              let values = info[marker] as? [String: Any], let id = values[Key.archiveID] as? String else { return nil }
+        return Target(archiveID: id, archivePath: values[Key.archivePath] as? String,
+                      bundleIdentifier: values[Key.bundleIdentifier] as? String)
+    }
+
+    public static func isShortcut(_ path: String) -> Bool {
+        target(at: path) != nil
+    }
+
+    /// Builds a shortcut for the app at `appPath` in a temporary folder on the same volume, while
+    /// the app is still there to take the icon from. `install` puts it in place.
+    static func build(appPath: String, name: String, bundleIdentifier: String?, archiveID: String, archivePath: String,
+                      fallbackIcon: URL?, launcher: URL) throws -> URL {
+        let appURL = URL(fileURLWithPath: appPath)
+        let folder = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                 appropriateFor: appURL.deletingLastPathComponent(), create: true)
+        let bundle = folder.appendingPathComponent(appURL.lastPathComponent)
+        do {
+            let contents = bundle.appendingPathComponent("Contents")
+            let macOS = contents.appendingPathComponent("MacOS")
+            let resources = contents.appendingPathComponent("Resources")
+            try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: launcher, to: macOS.appendingPathComponent(executableName))
+
+            let original = NSDictionary(contentsOf: appURL.appendingPathComponent("Contents/Info.plist")) as? [String: Any] ?? [:]
+            var info: [String: Any] = [
+                "CFBundleName": name,
+                "CFBundleDisplayName": name,
+                "CFBundleIdentifier": identifierPrefix + identifierPart(bundleIdentifier ?? name),
+                "CFBundleExecutable": executableName,
+                "CFBundlePackageType": "APPL",
+                "CFBundleInfoDictionaryVersion": "6.0",
+                "CFBundleShortVersionString": "1.0",
+                "CFBundleVersion": "1",
+                "CFBundleGetInfoString": "Archived by App Archiver. Open it to restore \(name).",
+                "LSMinimumSystemVersion": "14.0",
+                // No Dock icon of its own: it opens App Archiver and quits.
+                "LSUIElement": true,
+                marker: [Key.archiveID: archiveID, Key.archivePath: archivePath,
+                         Key.bundleIdentifier: bundleIdentifier].compactMapValues { $0 },
+            ]
+            for (key, value) in copyIcon(from: appURL, original: original, to: resources, fallback: fallbackIcon) {
+                info[key] = value
+            }
+            let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            try data.write(to: contents.appendingPathComponent("Info.plist"))
+            try sign(bundle)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+        return bundle
+    }
+
+    /// Leaves a shortcut for an archive whose app isn't on this Mac, at the app's old path. Its
+    /// icon comes from the picture the library keeps, since the app's own icon files are gone.
+    public static func leave(for info: ArchiveInfo, archivePath: String, launcher: URL? = nil) throws {
+        guard let kind = Profile.Kind(rawValue: info.item.kind), suits(profile: info.item.profile, kind: kind, path: info.item.path) else {
+            throw ArchiverError("Only apps get shortcuts.")
+        }
+        guard let launcher = launcher ?? defaultLauncher else { throw ArchiverError("The shortcut program is missing from App Archiver.") }
+        guard !Paths.exists(info.item.path) else { throw ArchiverError("Something is already at \(info.item.path).") }
+        let built = try build(appPath: info.item.path, name: info.item.name, bundleIdentifier: info.item.bundleIdentifier,
+                              archiveID: info.id, archivePath: archivePath, fallbackIcon: Library.iconURL(for: info), launcher: launcher)
+        try install(built, at: info.item.path)
+    }
+
+    /// Moves a built shortcut to `path`, where nothing may be. With the user's own rights: the
+    /// helper only puts back files a restore unpacked.
+    static func install(_ built: URL, at path: String) throws {
+        defer { try? FileManager.default.removeItem(at: built.deletingLastPathComponent()) }
+        guard !Paths.exists(path) else { throw ArchiverError("\(path) already exists.") }
+        do {
+            try FileManager.default.moveItem(atPath: built.path, toPath: path)
+        } catch {
+            throw ArchiverError("App Archiver can't write to \((path as NSString).deletingLastPathComponent): \(error.localizedDescription)")
+        }
+        LSRegisterURL(URL(fileURLWithPath: path) as CFURL, true)
+    }
+
+    /// Removes the shortcut at `path`. It's App Archiver's own, so it doesn't go to the Trash.
+    public static func remove(at path: String) throws {
+        guard isShortcut(path) else { throw ArchiverError("\(path) isn't an App Archiver shortcut.") }
+        try FileManager.default.removeItem(atPath: path)
+    }
+
+    /// Renames the shortcut at `path` aside, so a restore can put the app there. Returns where it went.
+    static func moveAside(_ path: String) throws -> String {
+        let aside = ((path as NSString).deletingLastPathComponent as NSString)
+            .appendingPathComponent(".apparchiver-shortcut-\(UUID().uuidString)")
+        try FileManager.default.moveItem(atPath: path, toPath: aside)
+        return aside
+    }
+
+    // MARK: Parts
+
+    /// Keeps letters, digits, dots and hyphens, which is what a bundle identifier allows.
+    static func identifierPart(_ text: String) -> String {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ".-"))
+        let kept = String(text.unicodeScalars.map { allowed.contains($0) && $0.isASCII ? Character($0) : "-" })
+        return kept.isEmpty ? "app" : kept
+    }
+
+    /// Copies the app's own icon files, so the shortcut looks the same as the app did, including
+    /// its macOS 26 icon. Without them, makes an icon from the picture the archive keeps.
+    /// Returns the Info.plist keys that name the icon.
+    static func copyIcon(from app: URL, original: [String: Any], to resources: URL, fallback: URL?) -> [String: String] {
+        let appResources = app.appendingPathComponent("Contents/Resources")
+        var keys: [String: String] = [:]
+        if var file = original["CFBundleIconFile"] as? String, !file.isEmpty {
+            if (file as NSString).pathExtension.isEmpty { file += ".icns" }
+            let source = appResources.appendingPathComponent(file)
+            if (try? FileManager.default.copyItem(at: source, to: resources.appendingPathComponent(file))) != nil {
+                keys["CFBundleIconFile"] = file
+            }
+        }
+        if let name = original["CFBundleIconName"] as? String {
+            let catalog = appResources.appendingPathComponent("Assets.car")
+            let size = (try? catalog.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? .max
+            if size <= largestAssetCatalog,
+               (try? FileManager.default.copyItem(at: catalog, to: resources.appendingPathComponent("Assets.car"))) != nil {
+                keys["CFBundleIconName"] = name
+            }
+        }
+        if keys.isEmpty, let fallback, writeICNS(from: fallback, to: resources.appendingPathComponent("AppIcon.icns")) {
+            keys["CFBundleIconFile"] = "AppIcon.icns"
+        }
+        return keys
+    }
+
+    /// ImageIO won't write an icns from one picture alone, so this writes the sizes macOS uses.
+    static func writeICNS(from png: URL, to url: URL) -> Bool {
+        guard let source = CGImageSourceCreateWithURL(png as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return false }
+        let sizes = [16, 32, 64, 128, 256, 512, 1024].filter { $0 <= max(image.width, 16) }
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.icns.identifier as CFString, sizes.count, nil) else { return false }
+        for size in sizes {
+            guard let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+            guard let scaled = context.makeImage() else { return false }
+            CGImageDestinationAddImage(destination, scaled, nil)
+        }
+        return CGImageDestinationFinalize(destination)
+    }
+
+    /// Signs the shortcut ad hoc. Macs with Apple silicon only run signed code, and copying the
+    /// launcher into a new bundle with its own Info.plist needs a new signature.
+    static func sign(_ bundle: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        process.arguments = ["--force", "--sign", "-", bundle.path]
+        let errors = Pipe()
+        process.standardError = errors
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        let message = errors.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw ArchiverError("Signing the shortcut failed: \(String(decoding: message, as: UTF8.self))")
+        }
+    }
+}

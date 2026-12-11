@@ -46,7 +46,8 @@ App Archiver moves an app and everything that belongs to it into one archive in 
 5. The app writes the archive to the destination, streaming (see Archive format and Streaming).
 6. The app verifies the archive against the files on disk.
 7. Only after verification passes, the app moves the originals to the Trash: one folder per archive, named after the item and the time, with each original at its full path inside it. It skips shared paths that another installed item still uses. The space is freed when the user empties the Trash.
-8. The library lists the archive, and the item shows as archived.
+8. If the user asked for one, the app leaves a shortcut where the app was (see Shortcuts).
+9. The library lists the archive, and the item shows as archived.
 
 ### Restore
 
@@ -61,6 +62,19 @@ App Archiver moves an app and everything that belongs to it into one archive in 
 5. Post-restore steps run (see Post-restore steps).
 6. The app reports what it restored and lists any attribute it couldn't set.
 7. The user chooses whether to keep the archive or delete it. Keeping it is the default.
+
+### Shortcuts
+
+A shortcut is a small app bundle App Archiver puts at an archived app's path, so the Dock, Launchpad and Spotlight keep showing the app. It's only for Mac app bundles whose bundle went to the Trash: not Steam games, which Steam would take for installed, nor PlayCover apps, whose path is inside PlayCover's container.
+
+- It holds a copy of `AppArchiverShortcut`, a small program in App Archiver's bundle, and is signed ad hoc where it's made. Files made on this Mac aren't quarantined, so Gatekeeper runs it.
+- Its Info.plist has the app's name, `LSUIElement`, and an `AppArchiverShortcut` dictionary with the archive's ID and path and the app's bundle ID. Its own bundle ID is `app.apparchiver.shortcut.` plus the app's, so nothing that looks apps up by bundle ID mistakes it for the app.
+- Its icon is the app's own: the icns file and, up to 30 MB, the asset catalog, copied from the app in the Trash. An app without them gets an icns made from the picture the archive keeps.
+- Opening it opens `apparchiver://restore?id=…&archive=…&shortcut=…` with the running App Archiver, or the copy macOS opens those links with. App Archiver finds the archive by ID, or failing that the newest intact archive of the app at that path. If the archive's folder isn't in the library yet, it adds it. If no archive is found, it offers to remove the shortcut.
+- The scanner skips shortcuts. A restore treats one at a root as free: it renames the shortcut aside, puts the app in place, then deletes the shortcut, or renames it back if placing fails.
+- Moving an app's last archive to the Trash removes its shortcut.
+- Shortcuts are written with the user's own rights. The helper only places files from its staging folders, so a shortcut in a folder the user can't write isn't made, and the result says why.
+- A bookmark made before the app went to the Trash resolves to the shortcut at the path, not to the app in the Trash: bookmarks try the path before the file ID. The Dock keeps each item's path, a bookmark and its bundle ID; how it uses them wasn't tested directly.
 
 ### Library
 

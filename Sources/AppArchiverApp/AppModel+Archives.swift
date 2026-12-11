@@ -125,8 +125,20 @@ extension AppModel {
     func reloadArchives() async {
         archiveChanges += 1
         let library = library
-        archives = await Task.detached { library.entries() }.value
+        (archives, shortcuts) = await Task.detached {
+            let entries = library.entries()
+            return (entries, Self.shortcuts(for: entries))
+        }.value
         archiveFolders = library.folders
+    }
+
+    /// The shortcuts at the paths archived apps were at.
+    nonisolated static func shortcuts(for entries: [LibraryEntry]) -> [String: Shortcut.Target] {
+        var found: [String: Shortcut.Target] = [:]
+        for path in Set(entries.map(\.info.item.path)) {
+            if let target = Shortcut.target(at: path) { found[path] = target }
+        }
+        return found
     }
 
     func deleteArchive(_ entry: LibraryEntry) async -> String? {
@@ -144,8 +156,18 @@ extension AppModel {
             }
             return "Couldn't move the archive to the Trash: \(error.localizedDescription)"
         }
+        // A shortcut to the app's last archive would lead nowhere.
+        let removeShortcut = removesShortcut(entry)
         await reloadArchives()
+        if removeShortcut, !archives.contains(where: { $0.info.item.path == entry.info.item.path }) {
+            await self.removeShortcut(at: entry.info.item.path)
+        }
         return nil
+    }
+
+    /// Moving the archive to the Trash removes the shortcut to the app too, since it's the app's last archive.
+    func removesShortcut(_ entry: LibraryEntry) -> Bool {
+        shortcuts[entry.info.item.path] != nil && !archives.contains { $0.path != entry.path && $0.info.item.path == entry.info.item.path }
     }
 
     func recover(_ entry: JournalEntry) async -> String? {
@@ -192,8 +214,65 @@ extension AppModel {
 
     /// Opening a .apparchive from Finder adds its folder to the library.
     func open(_ url: URL) async {
+        if url.scheme == "apparchiver" {
+            await openShortcut(url)
+            return
+        }
         guard url.pathExtension == ArchivePackage.fileExtension else { return }
         await addArchiveFolder(url.deletingLastPathComponent().path)
+    }
+
+    /// A shortcut left where an archived app was was opened: offers to restore the app from its
+    /// archive. If that archive is gone, the newest other archive of the app at that path.
+    func openShortcut(_ url: URL) async {
+        guard url.host == "restore", let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        let query = Dictionary((components.queryItems ?? []).compactMap { item in item.value.map { (item.name, $0) } },
+                               uniquingKeysWith: { a, _ in a })
+        guard let shortcutPath = query["shortcut"] else { return }
+        func find() -> LibraryEntry? {
+            let usable = archives.filter(isUsable)
+            if let id = query["id"], let entry = usable.first(where: { $0.info.id == id }) { return entry }
+            return usable.filter { $0.info.item.path == shortcutPath && $0.info.state == .verified && !$0.isDamaged }
+                .max { $0.info.createdAt < $1.info.createdAt }
+        }
+        await reloadArchives()
+        var entry = find()
+        // The archive may be in a folder App Archiver doesn't look in yet.
+        if entry == nil, let path = query["archive"], FileManager.default.fileExists(atPath: path) {
+            await addArchiveFolder((path as NSString).deletingLastPathComponent)
+            entry = find()
+        }
+        guard let entry else {
+            orphanedShortcut = shortcutPath
+            return
+        }
+        selection = [entry.info.item.path]
+        if operation != nil {
+            alertMessage = "App Archiver is busy. Restore \(entry.info.item.name) when it's done."
+        } else if archiveRequest == nil, batchArchiveRequest == nil, deleteRequest == nil, tidyRequest == nil {
+            restoreRequest = entry
+        }
+    }
+
+    /// Leaves a shortcut where the archive's app was.
+    func leaveShortcut(for entry: LibraryEntry) async {
+        let info = entry.info
+        let path = entry.path
+        do {
+            try await Task.detached { try Shortcut.leave(for: info, archivePath: path) }.value
+        } catch {
+            alertMessage = "Couldn't leave a shortcut: \(error)"
+        }
+        await reloadArchives()
+    }
+
+    func removeShortcut(at path: String) async {
+        do {
+            try await Task.detached { try Shortcut.remove(at: path) }.value
+        } catch {
+            alertMessage = "Couldn't remove the shortcut: \(error)"
+        }
+        await reloadArchives()
     }
 
     /// Lets queued progress updates land before a result replaces them.

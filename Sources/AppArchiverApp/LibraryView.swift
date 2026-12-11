@@ -107,7 +107,7 @@ struct LibraryView: View {
         } message: { entry in
             Text(entry.isInstalled
                  ? "The installed copy stays. Empty the Trash to free \(Bytes.format(entry.info.totals.archiveBytes))."
-                 : "\(entry.info.item.name) isn't installed, so this archive is the only copy. It stays in the Trash until you empty it.")
+                 : "\(entry.info.item.name) isn't installed, so this archive is the only copy. It stays in the Trash until you empty it.\(model.removesShortcut(entry) ? " Its shortcut is removed." : "")")
         }
         .confirmationDialog(
             "Move \(counted(model.tidyRequest?.count ?? 0, "older archive")) to the Trash?",
@@ -126,6 +126,14 @@ struct LibraryView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Each archive is read back and every part and file is checked. Archives in synced folders are downloaded for the check and removed again afterwards.")
+        }
+        .alert("App Archiver can't find this app's archive", isPresented: Binding(
+            get: { model.orphanedShortcut != nil }, set: { if !$0 { model.orphanedShortcut = nil } }
+        ), presenting: model.orphanedShortcut) { path in
+            Button("Remove Shortcut", role: .destructive) { Task { await model.removeShortcut(at: path) } }
+            Button("Keep", role: .cancel) {}
+        } message: { path in
+            Text("The shortcut at \(PathSections.short(path)) points at an archive that was moved, deleted or is on a drive that isn't connected. If it moved, add its folder in Settings and open the shortcut again.")
         }
         .alert("Something went wrong", isPresented: Binding(
             get: { model.alertMessage != nil }, set: { if !$0 { model.alertMessage = nil } }

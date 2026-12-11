@@ -72,8 +72,14 @@ public enum Restorer {
 
         var report = RestoreReport()
         var toPlace: [String] = []
+        // Shortcuts App Archiver left where the app was make way for it.
+        var shortcuts: Set<String> = []
         for root in info.roots {
-            if Paths.exists(target(for: root, prefix: options.rootPrefix)) {
+            let path = target(for: root, prefix: options.rootPrefix)
+            if Paths.exists(path), Shortcut.isShortcut(path) {
+                shortcuts.insert(root)
+                toPlace.append(root)
+            } else if Paths.exists(path) {
                 report.skipped.append(root)
             } else {
                 toPlace.append(root)
@@ -164,7 +170,15 @@ public enum Restorer {
             try journal.save(entry)
             for root in toPlace {
                 let source = (staging as NSString).appendingPathComponent(Paths.relativeToRoot(root))
-                try placing(root).place(source, at: target(for: root, prefix: options.rootPrefix), mtime: mtimes[Paths.relativeToRoot(root)])
+                let path = target(for: root, prefix: options.rootPrefix)
+                let shortcut = shortcuts.contains(root) ? try Shortcut.moveAside(path) : nil
+                do {
+                    try placing(root).place(source, at: path, mtime: mtimes[Paths.relativeToRoot(root)])
+                } catch {
+                    if let shortcut { try? FileManager.default.moveItem(atPath: shortcut, toPath: path) }
+                    throw error
+                }
+                if let shortcut { try? FileManager.default.removeItem(atPath: shortcut) }
                 entry.placedRoots.append(root)
                 try journal.save(entry)
                 report.restored.append(target(for: root, prefix: options.rootPrefix))

@@ -10,6 +10,7 @@ cd "$(dirname "$0")/.."
 swift build -c release --product AppArchiverApp
 swift build -c release --product AppArchiverHelper
 swift build -c release --product apparchiver
+swift build -c release --product AppArchiverShortcut
 BIN="$(swift build -c release --show-bin-path)"
 APP="build/App Archiver.app"
 VERSION="0.3.0"
@@ -29,6 +30,9 @@ SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 vtool -set-build-version macos 14.0 "$SDK_VERSION" -replace -output "$APP/Contents/MacOS/App Archiver" "$APP/Contents/MacOS/App Archiver"
 cp "$BIN/AppArchiverHelper" "$APP/Contents/MacOS/AppArchiverHelper"
 cp "$BIN/apparchiver" "$APP/Contents/MacOS/apparchiver"
+# Copied into each shortcut left where an archived app was, and signed ad hoc there.
+cp "$BIN/AppArchiverShortcut" "$APP/Contents/MacOS/AppArchiverShortcut"
+strip -x "$APP/Contents/MacOS/AppArchiverShortcut"
 cp -R "$BIN/AppArchiver_AppArchiverCore.bundle" "$APP/Contents/Resources/"
 
 # Resources/AppIcon.icon is an Icon Composer document: actool turns it into Assets.car, with the
@@ -79,6 +83,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
             <dict><key>public.filename-extension</key><array><string>apparchive</string></array></dict>
         </dict>
     </array>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>App Archiver shortcut</string>
+            <key>CFBundleURLSchemes</key><array><string>apparchiver</string></array>
+        </dict>
+    </array>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
@@ -96,6 +107,7 @@ PLIST
 # Inside out: the helper and the tool first, each with its own identifier, then the app.
 codesign --force --sign "$IDENTITY" --identifier app.apparchiver.helper "$APP/Contents/MacOS/AppArchiverHelper"
 codesign --force --sign "$IDENTITY" --identifier app.apparchiver.cli "$APP/Contents/MacOS/apparchiver"
+codesign --force --sign "$IDENTITY" --identifier app.apparchiver.shortcut "$APP/Contents/MacOS/AppArchiverShortcut"
 codesign --force --sign "$IDENTITY" "$APP"
 ln -sf "App Archiver.app/Contents/MacOS/apparchiver" build/apparchiver
 echo "Built $APP, signed by ${IDENTITY}"

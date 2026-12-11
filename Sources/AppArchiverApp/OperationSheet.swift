@@ -151,8 +151,15 @@ struct OperationSheet: View {
                 ("Archive", "\(Bytes.format(result.info.totals.archiveBytes)) in \(counted(result.info.parts.count, "part"))"),
                 ("Saved to", result.package.url.deletingLastPathComponent().path),
                 ("Originals", result.deletedRoots.isEmpty ? "Kept" : "Moved to the Trash"),
+            ] + (result.shortcutPath.map { [("Shortcut", PathSections.short($0))] } ?? []) + [
                 ("Took", duration),
             ])
+            if let problem = result.shortcutProblem {
+                Label("Didn't leave a shortcut: \(problem)", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
             if !result.trashFolders.isEmpty {
                 HStack {
                     Text("Empty the Trash to free about \(Bytes.format(freed)).")

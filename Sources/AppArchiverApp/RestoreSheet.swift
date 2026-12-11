@@ -10,8 +10,10 @@ struct RestoreSheet: View {
 
     private var shared: Set<String> { Set(entry.info.sharedRoots ?? []) }
     /// Existing paths that block a full restore. Shared paths that exist stay as they are.
-    private var existing: [String] { entry.info.roots.filter { Paths.exists($0) && !shared.contains($0) } }
-    private var missing: [String] { entry.info.roots.filter { !Paths.exists($0) } }
+    private var existing: [String] { entry.info.roots.filter { Paths.exists($0) && !shared.contains($0) && !isShortcut($0) } }
+    private var missing: [String] { entry.info.roots.filter { !Paths.exists($0) || isShortcut($0) } }
+    /// A shortcut App Archiver left there, which the restore replaces.
+    private func isShortcut(_ root: String) -> Bool { model.shortcuts[root] != nil }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,6 +40,8 @@ struct RestoreSheet: View {
                             Spacer()
                             if blocks {
                                 Text("Already exists").foregroundStyle(.secondary)
+                            } else if isShortcut(root) {
+                                Text("Replaces the shortcut").foregroundStyle(.secondary)
                             } else if shared.contains(root), Paths.exists(root) {
                                 Text("Shared, kept as is").foregroundStyle(.secondary)
                             }

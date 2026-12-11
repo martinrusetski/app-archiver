@@ -13,6 +13,8 @@ struct ReviewSheet: View {
     @State private var destination: String?
     @State private var compression: CompressionChoice = .lzfse
     @State private var deleteOriginals = true
+    /// Remembered between archives, here and in the batch sheet.
+    @AppStorage("leaveShortcut") private var leaveShortcut = false
     @State private var confirmingDelete = false
     /// Set when the app's signature doesn't match its files, so a restored copy may not open.
     @State private var signatureProblem: String?
@@ -33,6 +35,14 @@ struct ReviewSheet: View {
                         set: { deleteOriginals = $0 }
                     ))
                     .disabled(!blockedDeletes.isEmpty)
+                    if let plan, Shortcut.canLeave(for: plan) {
+                        Toggle("Leave a shortcut where the app was", isOn: Binding(
+                            get: { leaveShortcut && deletesOriginals },
+                            set: { leaveShortcut = $0 }
+                        ))
+                        .disabled(!deletesOriginals)
+                        .help("A small app with \(item.name)'s name and icon, so the Dock, Launchpad and Spotlight still find it. Opening it opens App Archiver to restore \(item.name).")
+                    }
                 } footer: {
                     if let reason = blockedDeletes.first {
                         VStack(alignment: .leading, spacing: 6) {
@@ -251,11 +261,13 @@ struct ReviewSheet: View {
         Task { await model.setChoices(updated, for: item) }
     }
 
+    private var deletesOriginals: Bool { deleteOriginals && blockedDeletes.isEmpty }
+
     private func start() {
         guard let plan, let destination else { return }
         try? FileManager.default.createDirectory(atPath: destination, withIntermediateDirectories: false)
         let options = ArchiveOptions(destination: URL(fileURLWithPath: destination), compression: compression,
-                                     deleteOriginals: deleteOriginals && blockedDeletes.isEmpty)
+                                     deleteOriginals: deletesOriginals, leaveShortcut: leaveShortcut && deletesOriginals)
         dismiss()
         model.archive([(plan, options)])
     }

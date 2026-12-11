@@ -14,6 +14,7 @@ struct BatchReviewSheet: View {
     @State private var destination: String?
     @State private var compression: CompressionChoice = .lzfse
     @State private var deleteOriginals = true
+    @AppStorage("leaveShortcut") private var leaveShortcut = false
     @State private var confirmingDelete = false
 
     struct Entry: Identifiable {
@@ -40,6 +41,14 @@ struct BatchReviewSheet: View {
                 DestinationSection(destination: $destination, compression: $compression, neededBytes: totalLogical)
                 Section {
                     Toggle("Move the originals to the Trash after each archive is verified", isOn: $deleteOriginals)
+                    if ready.contains(where: { $0.plan.map(Shortcut.canLeave) == true }) {
+                        Toggle("Leave a shortcut where each app was", isOn: Binding(
+                            get: { leaveShortcut && deleteOriginals },
+                            set: { leaveShortcut = $0 }
+                        ))
+                        .disabled(!deleteOriginals)
+                        .help("A small app with the app's name and icon, so the Dock, Launchpad and Spotlight still find it. Opening it opens App Archiver to restore the app. Steam games don't get one.")
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -189,7 +198,8 @@ struct BatchReviewSheet: View {
         let jobs = ready.compactMap { entry -> (plan: Plan, options: ArchiveOptions)? in
             guard let plan = entry.plan else { return nil }
             let delete = deleteOriginals && keepsOriginals(entry) == nil
-            return (plan, ArchiveOptions(destination: folder, compression: compression, deleteOriginals: delete))
+            return (plan, ArchiveOptions(destination: folder, compression: compression, deleteOriginals: delete,
+                                         leaveShortcut: delete && leaveShortcut))
         }
         dismiss()
         model.archive(jobs)

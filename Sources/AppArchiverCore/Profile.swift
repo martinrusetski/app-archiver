@@ -206,6 +206,8 @@ public struct ProfileEngine: Sendable {
             let infoPath = ["Contents/Info.plist", "Info.plist"].map { (path as NSString).appendingPathComponent($0) }
                 .first { FileManager.default.fileExists(atPath: $0) }
             if let infoPath, let info = NSDictionary(contentsOfFile: infoPath) {
+                // A shortcut App Archiver left for an archived app, not an app.
+                if info[Shortcut.marker] != nil { return nil }
                 bundleIdentifier = info["CFBundleIdentifier"] as? String
                 version = (info["CFBundleShortVersionString"] as? String) ?? (info["CFBundleVersion"] as? String)
                 otherNames = ["CFBundleName", "CFBundleDisplayName"]
