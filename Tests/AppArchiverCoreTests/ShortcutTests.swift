@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import AppArchiverCore
@@ -19,13 +20,6 @@ struct ShortcutTests {
     @Test func archivingLeavesAShortcutThatTheRestoreReplaces() throws {
         let fixture = try NativeFixture()
         defer { fixture.cleanUp() }
-        // The app's own icon file, which the shortcut copies.
-        try NativeFixture.write("\(fixture.app)/Contents/Info.plist", plist: [
-            "CFBundleIdentifier": "com.example.TestAppMac", "CFBundleName": "Test App", "CFBundleExecutable": "TestApp",
-            "CFBundleIconFile": "TestIcon",
-        ])
-        let icon = Data(repeating: 42, count: 1234)
-        try NativeFixture.write("\(fixture.app)/Contents/Resources/TestIcon.icns", icon)
         let plan = try fixture.plan()
         #expect(Shortcut.canLeave(for: plan))
         let before = Snapshot(roots: plan.rootsToDelete)
@@ -43,8 +37,9 @@ struct ShortcutTests {
                 "its own ID, so nothing takes it for the app")
         #expect(info["CFBundleName"] as? String == "Test App")
         #expect(info["LSUIElement"] as? Bool == true)
-        #expect(info["CFBundleIconFile"] as? String == "TestIcon.icns")
-        #expect(FileManager.default.contents(atPath: "\(fixture.app)/Contents/Resources/TestIcon.icns") == icon)
+        #expect(info["CFBundleIconFile"] as? String == "AppIcon.icns")
+        let icns = try #require(FileManager.default.contents(atPath: "\(fixture.app)/Contents/Resources/AppIcon.icns"))
+        #expect(icns.prefix(4) == Data("icns".utf8))
         #expect(FileManager.default.isExecutableFile(atPath: "\(fixture.app)/Contents/MacOS/\(Shortcut.executableName)"))
         #expect(!FileManager.default.fileExists(atPath: "\(fixture.app)/Contents/MacOS/TestApp"))
         #expect(Self.signatureIsValid(fixture.app))
@@ -62,14 +57,70 @@ struct ShortcutTests {
         #expect(leftovers.isEmpty)
     }
 
-    @Test func appsWithoutIconFilesGetOneFromTheArchive() throws {
+    /// Gray with less contrast and opaque, with a badge in the bottom right corner.
+    @Test func theIconLooksArchived() throws {
+        let colorful = try #require(Self.image(width: 512) { context in
+            context.setFillColor(CGColor(srgbRed: 1, green: 0.2, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
+        })
+        let icon = try #require(Shortcut.archivedLook(of: colorful))
+        #expect(icon.width == 1024)
+        let pixels = try #require(Self.pixels(icon))
+        func pixel(_ x: Int, _ yFromTop: Int) -> [UInt8] {
+            let offset = (yFromTop * icon.width + x) * 4
+            return Array(pixels[offset..<offset + 4])
+        }
+        let middle = pixel(300, 300)
+        #expect(middle[0] == middle[1] && middle[1] == middle[2], "gray: \(middle)")
+        #expect(middle[3] == 255, "opaque, or macOS 26 frames it: \(middle)")
+        let badge = Shortcut.badgeRect(side: 1024)
+        let inBadge = pixel(Int(badge.midX) - Int(badge.width * 0.3), 1024 - Int(badge.midY))
+        #expect(inBadge[3] == 255 && inBadge[0] < 120, "the badge is dark gray: \(inBadge)")
+        #expect(badge.maxX <= 924 && badge.minY >= 100, "inside the rounded square")
+    }
+
+    static func image(width: Int, draw: (CGContext) -> Void) -> CGImage? {
+        guard let context = CGContext(data: nil, width: width, height: width, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        draw(context)
+        return context.makeImage()
+    }
+
+    /// RGBA bytes, top row first.
+    static func pixels(_ image: CGImage) -> [UInt8]? {
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                                          bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        return drawn ? bytes : nil
+    }
+
+    @Test func aShortcutCanBeMadeAgainInPlace() throws {
         let fixture = try NativeFixture()
         defer { fixture.cleanUp() }
         let result = try Archiver.archive(try fixture.plan(), options: Self.options(fixture), journal: fixture.journal)
-        #expect(result.shortcutPath == fixture.app)
-        #expect(Self.info(fixture.app)["CFBundleIconFile"] as? String == "AppIcon.icns")
-        let icns = try #require(FileManager.default.contents(atPath: "\(fixture.app)/Contents/Resources/AppIcon.icns"))
-        #expect(icns.prefix(4) == Data("icns".utf8))
+        #expect(throws: ArchiverError.self, "not without replacing") {
+            try Shortcut.leave(for: result.info, archivePath: result.package.url.path, launcher: Self.launcher)
+        }
+        try FileManager.default.removeItem(atPath: "\(fixture.app)/Contents/Resources/AppIcon.icns")
+        try Shortcut.leave(for: result.info, archivePath: result.package.url.path, launcher: Self.launcher, replacing: true)
+        #expect(Shortcut.target(at: fixture.app)?.archiveID == result.info.id)
+        #expect(FileManager.default.fileExists(atPath: "\(fixture.app)/Contents/Resources/AppIcon.icns"))
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: fixture.applications).filter { $0.hasPrefix(".apparchiver") }
+        #expect(leftovers.isEmpty)
+        // A real app is never replaced.
+        #expect(throws: ArchiverError.self) {
+            var other = result.info
+            other.item.path = fixture.otherApp
+            other.roots = [fixture.otherApp]
+            try Shortcut.leave(for: other, archivePath: result.package.url.path, launcher: Self.launcher, replacing: true)
+        }
+        #expect(!Shortcut.isShortcut(fixture.otherApp))
     }
 
     @Test func noShortcutWhenTheOriginalsStay() throws {

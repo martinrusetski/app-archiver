@@ -25,10 +25,11 @@ Usage:
       Put everything back where it was. --root restores under FOLDER instead, for a trial run.
   apparchiver recover [--apply]
       Show, or with --apply finish or undo, operations that a crash or quit interrupted.
-  apparchiver shortcuts [--add]
+  apparchiver shortcuts [--add] [--refresh]
       List archived apps and whether a shortcut is where each was. With --add, leave one for
       each archived app that can have one and has none: opening it opens App Archiver to
       restore the app. Not for apps installed somewhere else, Steam games or PlayCover apps.
+      With --refresh, make the shortcuts already there again, with this version's icon.
   apparchiver helper
       Say whether App Archiver's helper is installed. It does what needs admin rights:
       reading root-only files, deleting and restoring paths under /Library, launch daemons.
@@ -365,8 +366,8 @@ func run() throws {
         for warning in info.warnings { print("  Warning: \(warning)") }
 
     case "shortcuts":
-        try args.check(allowedFlags: ["--add"], allowedOptions: [], positionalCount: 0)
-        try listShortcuts(add: args.has("--add"))
+        try args.check(allowedFlags: ["--add", "--refresh"], allowedOptions: [], positionalCount: 0)
+        try listShortcuts(add: args.has("--add"), refresh: args.has("--refresh"))
 
     case "restore":
         try args.check(allowedFlags: ["--skip-existing", "--force"], allowedOptions: ["--root"], positionalCount: 1)
@@ -433,7 +434,7 @@ do {
 }
 
 /// Each archived app once, by its newest archive, and whether it has or can have a shortcut.
-func listShortcuts(add: Bool) throws {
+func listShortcuts(add: Bool, refresh: Bool) throws {
     let entries = Library().entries().sorted { $0.info.createdAt > $1.info.createdAt }
     var seen = Set<String>()
     var added = 0
@@ -441,7 +442,16 @@ func listShortcuts(add: Bool) throws {
     for entry in entries where seen.insert(entry.info.item.path).inserted {
         let item = entry.info.item
         let status: String
-        if Shortcut.isShortcut(item.path) {
+        if Shortcut.isShortcut(item.path), refresh {
+            do {
+                try Shortcut.leave(for: entry.info, archivePath: entry.path, replacing: true)
+                status = "made the shortcut again"
+                added += 1
+            } catch {
+                status = "couldn't make the shortcut again: \(error)"
+                failed += 1
+            }
+        } else if Shortcut.isShortcut(item.path) {
             status = "has a shortcut"
         } else if Paths.exists(item.path) {
             status = "installed"
@@ -464,5 +474,5 @@ func listShortcuts(add: Bool) throws {
         print("\(item.name): \(status)")
         print("  \(item.path)")
     }
-    if add { print("Added \(added) shortcut(s).\(failed > 0 ? " \(failed) failed." : "")") }
+    if add || refresh { print("\(refresh ? "Made" : "Added") \(added) shortcut(s).\(failed > 0 ? " \(failed) failed." : "")") }
 }

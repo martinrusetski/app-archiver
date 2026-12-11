@@ -1,11 +1,13 @@
 import AppKit
+import CoreImage
 import CoreServices
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// A small app App Archiver leaves where an archived app was. It has the app's name and icon, so
-/// the Dock, Launchpad and Spotlight still show the app. Opening it opens App Archiver at the
+/// A small app App Archiver leaves where an archived app was. It has the app's name and its icon,
+/// in gray with an archive badge, so the Dock, Launchpad and Spotlight still show the app and
+/// it's clear the app isn't here. Opening it opens App Archiver at the
 /// app's archive, to restore it.
 ///
 /// It has its own bundle identifier, so the App Store, updaters and other apps don't take it for
@@ -20,8 +22,6 @@ public enum Shortcut {
     }
     public static let executableName = "AppArchiverShortcut"
     static let identifierPrefix = "app.apparchiver.shortcut."
-    /// Bigger asset catalogs hold more than the icon, so the shortcut makes its own icon instead.
-    static let largestAssetCatalog: Int64 = 30 << 20
 
     /// What a shortcut found on disk points at.
     public struct Target: Sendable, Equatable {
@@ -64,10 +64,11 @@ public enum Shortcut {
         target(at: path) != nil
     }
 
-    /// Builds a shortcut for the app at `appPath` in a temporary folder on the same volume, while
-    /// the app is still there to take the icon from. `install` puts it in place.
+    /// Builds a shortcut for the app at `appPath` in a temporary folder on the same volume.
+    /// `install` puts it in place. Its icon is made from `picture`, the one the archive keeps,
+    /// or failing that the app's own icon, if it's still at `appPath`.
     static func build(appPath: String, name: String, bundleIdentifier: String?, archiveID: String, archivePath: String,
-                      fallbackIcon: URL?, launcher: URL) throws -> URL {
+                      picture: URL?, launcher: URL) throws -> URL {
         let appURL = URL(fileURLWithPath: appPath)
         // On the same volume as the app's folder, or the nearest folder above it that exists.
         var near = appURL.deletingLastPathComponent()
@@ -83,7 +84,6 @@ public enum Shortcut {
             try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: launcher, to: macOS.appendingPathComponent(executableName))
 
-            let original = NSDictionary(contentsOf: appURL.appendingPathComponent("Contents/Info.plist")) as? [String: Any] ?? [:]
             var info: [String: Any] = [
                 "CFBundleName": name,
                 "CFBundleDisplayName": name,
@@ -100,8 +100,9 @@ public enum Shortcut {
                 marker: [Key.archiveID: archiveID, Key.archivePath: archivePath,
                          Key.bundleIdentifier: bundleIdentifier].compactMapValues { $0 },
             ]
-            for (key, value) in copyIcon(from: appURL, original: original, to: resources, fallback: fallbackIcon) {
-                info[key] = value
+            if let icon = archivedLook(of: sourceIcon(picture: picture, appPath: appPath)),
+               writeICNS(icon, to: resources.appendingPathComponent("AppIcon.icns")) {
+                info["CFBundleIconFile"] = "AppIcon.icns"
             }
             let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             try data.write(to: contents.appendingPathComponent("Info.plist"))
@@ -122,19 +123,32 @@ public enum Shortcut {
 
     /// Leaves a shortcut for an archive whose app isn't on this Mac, at the app's old path. Its
     /// icon comes from the picture the library keeps, since the app's own icon files are gone.
-    public static func leave(for info: ArchiveInfo, archivePath: String, launcher: URL? = nil) throws {
+    /// With `replacing`, a shortcut already there is replaced, such as one made by an older App Archiver.
+    public static func leave(for info: ArchiveInfo, archivePath: String, launcher: URL? = nil, replacing: Bool = false) throws {
         guard let kind = Profile.Kind(rawValue: info.item.kind), suits(profile: info.item.profile, kind: kind, path: info.item.path) else {
             throw ArchiverError("Only apps get shortcuts.")
         }
         guard let launcher = launcher ?? defaultLauncher else { throw ArchiverError("The shortcut program is missing from App Archiver.") }
-        guard !Paths.exists(info.item.path) else { throw ArchiverError("Something is already at \(info.item.path).") }
+        let existing = replacing && isShortcut(info.item.path)
+        guard existing || !Paths.exists(info.item.path) else { throw ArchiverError("Something is already at \(info.item.path).") }
         // A folder the restore puts back would exist because of the shortcut, and stop the restore.
         guard info.roots.contains(info.item.path), !info.roots.contains(where: { $0 != info.item.path && Paths.isInside(info.item.path, $0) }) else {
             throw ArchiverError("The archive puts back a folder the app is in, so a shortcut there would stop the restore.")
         }
         let built = try build(appPath: info.item.path, name: info.item.name, bundleIdentifier: info.item.bundleIdentifier,
-                              archiveID: info.id, archivePath: archivePath, fallbackIcon: Library.iconURL(for: info), launcher: launcher)
-        try install(built, at: info.item.path)
+                              archiveID: info.id, archivePath: archivePath, picture: Library.iconURL(for: info), launcher: launcher)
+        guard existing else {
+            try install(built, at: info.item.path)
+            return
+        }
+        let old = try moveAside(info.item.path)
+        do {
+            try install(built, at: info.item.path)
+        } catch {
+            try? FileManager.default.moveItem(atPath: old, toPath: info.item.path)
+            throw error
+        }
+        try? FileManager.default.removeItem(atPath: old)
     }
 
     /// Moves a built shortcut to `path`, where nothing may be. With the user's own rights: the
@@ -175,38 +189,71 @@ public enum Shortcut {
         return kept.isEmpty ? "app" : kept
     }
 
-    /// Copies the app's own icon files, so the shortcut looks the same as the app did, including
-    /// its macOS 26 icon. Without them, makes an icon from the picture the archive keeps.
-    /// Returns the Info.plist keys that name the icon.
-    static func copyIcon(from app: URL, original: [String: Any], to resources: URL, fallback: URL?) -> [String: String] {
-        let appResources = app.appendingPathComponent("Contents/Resources")
-        var keys: [String: String] = [:]
-        if var file = original["CFBundleIconFile"] as? String, !file.isEmpty {
-            if (file as NSString).pathExtension.isEmpty { file += ".icns" }
-            let source = appResources.appendingPathComponent(file)
-            if (try? FileManager.default.copyItem(at: source, to: resources.appendingPathComponent(file))) != nil {
-                keys["CFBundleIconFile"] = file
-            }
+    static func sourceIcon(picture: URL?, appPath: String) -> CGImage? {
+        if let picture, let source = CGImageSourceCreateWithURL(picture as CFURL, nil),
+           let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+            return image
         }
-        if let name = original["CFBundleIconName"] as? String {
-            let catalog = appResources.appendingPathComponent("Assets.car")
-            let size = (try? catalog.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? .max
-            if size <= largestAssetCatalog,
-               (try? FileManager.default.copyItem(at: catalog, to: resources.appendingPathComponent("Assets.car"))) != nil {
-                keys["CFBundleIconName"] = name
-            }
+        let icon = Paths.exists(appPath) ? NSWorkspace.shared.icon(forFile: appPath) : NSWorkspace.shared.icon(for: .application)
+        var rect = NSRect(x: 0, y: 0, width: 1024, height: 1024)
+        return icon.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+    }
+
+    /// The app's icon in gray with less contrast, and an archive box badge in the corner, so it's
+    /// clear the app isn't on this Mac. macOS 26 shrinks an icon into a dark frame when any of it
+    /// is see-through or it leaves the rounded square, so the icon stays opaque and the badge
+    /// stays inside the square's margin.
+    static func archivedLook(of icon: CGImage?, size: Int = 1024) -> CGImage? {
+        guard let icon, let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let side = CGFloat(size)
+        let all = CGRect(x: 0, y: 0, width: side, height: side)
+        let gray = CIImage(cgImage: icon).applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0])
+        guard let grayIcon = CIContext().createCGImage(gray, from: gray.extent) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(grayIcon, in: all)
+        // Toward mid gray, only where the icon is: dark icons lighten and light ones darken.
+        context.setBlendMode(.sourceAtop)
+        context.setFillColor(CGColor(gray: 0.5, alpha: fade))
+        context.fill(all)
+        context.setBlendMode(.normal)
+
+        // No shadow: one falling outside the rounded square would get the icon framed too.
+        let badge = badgeRect(side: side)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fillEllipse(in: badge)
+        context.setFillColor(CGColor(srgbRed: 0.36, green: 0.36, blue: 0.40, alpha: 1))
+        context.fillEllipse(in: badge.insetBy(dx: badge.width * 0.065, dy: badge.width * 0.065))
+
+        let configuration = NSImage.SymbolConfiguration(pointSize: badge.width * 0.42, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
+        if let symbol = NSImage(systemSymbolName: "archivebox.fill", accessibilityDescription: nil)?.withSymbolConfiguration(configuration) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            let size = symbol.size
+            symbol.draw(in: NSRect(x: badge.midX - size.width / 2, y: badge.midY - size.height / 2, width: size.width, height: size.height))
+            NSGraphicsContext.restoreGraphicsState()
         }
-        if keys.isEmpty, let fallback, writeICNS(from: fallback, to: resources.appendingPathComponent("AppIcon.icns")) {
-            keys["CFBundleIconFile"] = "AppIcon.icns"
-        }
-        return keys
+        return context.makeImage()
+    }
+
+    /// How far the icon moves toward mid gray.
+    static let fade: CGFloat = 0.3
+
+    /// The badge's place, in the bottom right corner of the rounded square, which macOS app icons
+    /// draw 100 of 1024 points in from each edge, with corners of about 185. Set in further, so the
+    /// circle stays clear of the corner's curve, also when macOS 26 enlarges the square to fill the
+    /// icon. Core Graphics counts up from the bottom.
+    static func badgeRect(side: CGFloat) -> CGRect {
+        let inset = side * 140 / 1024
+        let diameter = side * 0.30
+        return CGRect(x: side - inset - diameter, y: inset, width: diameter, height: diameter)
     }
 
     /// ImageIO won't write an icns from one picture alone, so this writes the sizes macOS uses.
-    static func writeICNS(from png: URL, to url: URL) -> Bool {
-        guard let source = CGImageSourceCreateWithURL(png as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return false }
+    static func writeICNS(_ image: CGImage, to url: URL) -> Bool {
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return false }
         let sizes = [16, 32, 64, 128, 256, 512, 1024].filter { $0 <= max(image.width, 16) }
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.icns.identifier as CFString, sizes.count, nil) else { return false }
         for size in sizes {

@@ -32,7 +32,7 @@ Select an app to see what belongs to it in the panel on the right. App Archiver 
 
 Click **Archive** to review what will be saved and choose a folder. The default folder is set in Settings. App Archiver writes the archive, reads it back to check it, and, if you ask it to, moves the originals to the Trash. To get the app back, select it and click **Restore**.
 
-When the originals go to the Trash, App Archiver can leave a shortcut where the app was: a small app with the same name and icon, so the Dock, Launchpad and Spotlight still find it. Opening the shortcut opens App Archiver at the app's archive, ready to restore. Turn it on with **Leave a shortcut where the app was** in the archive sheet, or add one later from an archived app's details. A restore replaces the shortcut with the app. Steam games and PlayCover apps don't get one.
+When the originals go to the Trash, App Archiver can leave a shortcut where the app was: a small app with the same name and the app's icon in gray with an archive badge, so the Dock, Launchpad and Spotlight still find it and it's clear the app isn't here. Opening the shortcut opens App Archiver at the app's archive, ready to restore. Turn it on with **Leave a shortcut where the app was** in the archive sheet, or add one later from an archived app's details. A restore replaces the shortcut with the app. Steam games and PlayCover apps don't get one.
 
 The shortcut has its own bundle ID, so the App Store, updaters and other apps don't take it for the real app. It only opens App Archiver: double-clicking a document the app opened, or a link it handled, doesn't reach it.
 
@@ -62,7 +62,7 @@ build/apparchiver restore "/Volumes/External/Archives/Some Game.apparchive"
 Useful options:
 
 - `archive --delete-originals` moves the originals to the Trash after the check passes. Add `--shortcut` to leave a shortcut where the app was.
-- `shortcuts` lists archived apps and whether each has a shortcut. `shortcuts --add` leaves one for every archived app that can have one.
+- `shortcuts` lists archived apps and whether each has a shortcut. `shortcuts --add` leaves one for every archived app that can have one, and `--refresh` makes existing ones again, such as after an update.
 - `restore --root FOLDER` restores into another folder instead of the original paths, for a trial run.
 - `verify ARCHIVE` checks an archive. Add `--against-disk` to compare it with the files on disk.
 - `recover --apply` finishes or undoes an operation that a crash interrupted.

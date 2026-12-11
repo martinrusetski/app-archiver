@@ -273,14 +273,14 @@ public enum Archiver {
         if leavesShortcut, deleted.contains(plan.item.path) {
             events.step("Leaving a shortcut to the archive")
             do {
-                // Built from the copy in the Trash, which still has the app's icon files.
+                // Its icon falls back on the copy in the Trash when the archive has no picture.
                 let trashedApp = zip(deleted, trashed).first { $0.0 == plan.item.path }?.1 ?? plan.item.path
                 guard let launcher = options.shortcutLauncher ?? Shortcut.defaultLauncher else {
                     throw ArchiverError("The shortcut program is missing from App Archiver.")
                 }
                 let built = try Shortcut.build(appPath: trashedApp, name: plan.item.name, bundleIdentifier: plan.item.bundleIdentifier,
                                                archiveID: info.id, archivePath: package.url.path,
-                                               fallbackIcon: package.iconURL, launcher: launcher)
+                                               picture: package.iconURL, launcher: launcher)
                 try Shortcut.install(built, at: plan.item.path)
                 result.shortcutPath = plan.item.path
             } catch {
