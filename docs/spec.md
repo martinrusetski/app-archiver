@@ -112,6 +112,10 @@ Used for any app in `/Applications` or `~/Applications` that no other profile ma
 
 Caches are listed but unticked by default: they cost space and the app rebuilds them.
 
+### Refreshing
+
+The list shows the sizes the last refresh found as soon as the app opens, and a refresh runs in the background. It finds the items again and plans each one, four at a time at background priority, so macOS keeps the work on the efficiency cores. Walking every file of every path is most of the cost, so each path's walk is saved in `Scans.json` with the moment the refresh started in macOS's record of file system changes (FSEvents). The next refresh, at launch or from Refresh, reads the record from that moment and walks again only the paths with something inside changed, paths whose own date, inode or size changed, paths on other volumes and paths with unreadable files, since Full Disk Access or the helper changes those without changing a file. When the record can't say, because it was reset, has gaps, takes over a minute to read, or the last refresh was more than three days ago, everything is walked again. Planning an item when the user looks at it, or archives it, walks its paths fresh.
+
 ### Categories
 
 The review screen groups paths into:

@@ -343,22 +343,55 @@ extension Discovery {
 public struct Ownership: Sendable {
     /// Path to the names of items that use it.
     let owners: [String: [(path: String, name: String)]]
+    /// The paths in `owners`, sorted, so the ones inside a path are next to each other.
+    let ownedPaths: [String]
+    /// What discovery found for each item while this was built, so planning doesn't look again.
+    let found: [String: (item: Item, candidates: [Candidate])]
 
     public init(items: [Item], discovery: Discovery) {
         var owners: [String: [(String, String)]] = [:]
+        var found: [String: (Item, [Candidate])] = [:]
         for item in items where item.profile.discovery == true {
-            for candidate in discovery.candidates(for: item) where candidate.isConfident {
+            let candidates = discovery.candidates(for: item)
+            found[item.path] = (item, candidates)
+            for candidate in candidates where candidate.isConfident {
                 owners[candidate.path, default: []].append((item.path, item.name))
             }
         }
         self.owners = owners
+        self.found = found
+        ownedPaths = owners.keys.sorted()
     }
 
-    /// Names of other installed items that use `path` or something inside it.
+    /// What discovery found for the item, if it was one of the items this was built from.
+    func candidates(for item: Item) -> [Candidate]? {
+        guard let found = found[item.path], found.item == item else { return nil }
+        return found.candidates
+    }
+
+    /// Names of other installed items that use `path`, something inside it, or a folder it's in.
     public func otherUsers(of path: String, except item: Item) -> [String] {
         var names = Set<String>()
-        for (owned, users) in owners where Paths.isInside(owned, path) || Paths.isInside(path, owned) {
-            for user in users where user.path != item.path { names.insert(user.name) }
+        func add(_ owned: String) {
+            for user in owners[owned] ?? [] where user.path != item.path { names.insert(user.name) }
+        }
+        var folder = path
+        while true {
+            add(folder)
+            let parent = (folder as NSString).deletingLastPathComponent
+            if parent == folder || parent.isEmpty { break }
+            folder = parent
+        }
+        let prefix = path.hasSuffix("/") ? path : path + "/"
+        var low = 0
+        var high = ownedPaths.count
+        while low < high {
+            let middle = (low + high) / 2
+            if ownedPaths[middle] < prefix { low = middle + 1 } else { high = middle }
+        }
+        while low < ownedPaths.count, ownedPaths[low].hasPrefix(prefix) {
+            add(ownedPaths[low])
+            low += 1
         }
         return names.sorted()
     }

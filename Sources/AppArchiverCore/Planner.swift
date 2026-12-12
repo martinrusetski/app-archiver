@@ -90,6 +90,7 @@ public enum Planner {
     /// Plans archiving `item`. `selection` holds the candidate paths to include; nil means the
     /// defaults. `context` describes the other installed items; it's built if not given. Without
     /// `readingAppFiles`, folders the app's files mention aren't looked for, which is quicker.
+    /// With `scans`, paths walked before and unchanged since aren't walked again.
     public static func plan(
         _ item: Item,
         engine: ProfileEngine,
@@ -97,7 +98,8 @@ public enum Planner {
         selection: Set<String>? = nil,
         choices: ItemChoices = ItemChoices(),
         context: DiscoveryContext? = nil,
-        readingAppFiles: Bool = true
+        readingAppFiles: Bool = true,
+        scans: ScanCache? = nil
     ) throws -> Plan {
         var required = try engine.roots(for: item)
         let installFolder = item.profile.discovery == true ? installFolder(of: item) : nil
@@ -115,7 +117,7 @@ public enum Planner {
         var familyWarnings: [String] = []
         if item.profile.discovery == true {
             let context = context ?? DiscoveryContext(engine: engine)
-            candidates += context.discovery.candidates(for: item)
+            candidates += context.ownership.candidates(for: item) ?? context.discovery.candidates(for: item)
             candidates += context.discovery.outside.candidates(for: item, found: candidates, readingFiles: readingAppFiles)
             // A folder the user ticked stays in the plan when the files that mention it weren't read.
             for path in choices.ticked.sorted() where !candidates.contains(where: { $0.path == path }) && Paths.exists(path) {
@@ -143,9 +145,9 @@ public enum Planner {
         plan.warnings += missingSaved.map { "\($0), which you added, doesn't exist anymore, so it isn't archived." }
         plan.warnings += plistLinkWarnings(item: item, home: engine.home)
 
-        let uid = getuid()
         var externalLinks: [(String, String)] = []
         let expected = item.profile.expectedExternalLinks ?? []
+        func scan(_ path: String) -> PathScan { scans?.scan(path) ?? PathScan.walking(path) }
         for root in roots {
             if let others = ownership?.otherUsers(of: root, except: item), !others.isEmpty {
                 plan.sharedWith[root] = others
@@ -154,73 +156,34 @@ public enum Planner {
             if access(parent, W_OK) != 0 {
                 plan.needsAdmin[root] = "Its folder \(parent) can only be changed with admin rights."
             }
-            var rootBytes: Int64 = 0
-            var rootEntries = 0
-            var isFolder = false
-            var unlisted: String?
-            walk(root, unlisted: { unlisted = unlisted ?? $0 }) { path, st in
-                if path == root { isFolder = st.st_mode & S_IFMT == S_IFDIR }
-                if st.st_mode & S_IFMT != S_IFDIR { rootEntries += 1 }
-                switch st.st_mode & S_IFMT {
-                case S_IFDIR:
-                    plan.directories += 1
-                    if st.st_uid != uid, access(path, W_OK) != 0, plan.needsAdmin[root] == nil {
-                        plan.needsAdmin[root] = "\(path) belongs to another user, such as the system, so deleting it needs admin rights."
-                    }
-                case S_IFLNK:
-                    plan.symlinks += 1
-                    if let target = resolvedLinkTarget(path),
-                       !roots.contains(where: { Paths.isInside(target, $0) }),
-                       !expected.contains(where: { path.contains($0) }) {
-                        externalLinks.append((path, target))
-                    }
-                default:
-                    plan.files += 1
-                    plan.logicalBytes += Int64(st.st_size)
-                }
-                rootBytes += Int64(st.st_blocks) * 512
-                if st.st_flags & UInt32(SF_RESTRICTED) != 0, plan.cannotDelete[root] == nil {
-                    plan.cannotDelete[root] = "\(path) is protected by macOS (System Integrity Protection)."
-                }
-                if st.st_flags & UInt32(SF_IMMUTABLE | SF_APPEND) != 0, plan.needsAdmin[root] == nil {
-                    plan.needsAdmin[root] = "\(path) has a system lock that only an admin can remove."
-                }
-                // Files owned by someone else need admin rights to put back with their owner.
-                if st.st_uid != uid, plan.needsAdmin[root] == nil {
-                    plan.needsAdmin[root] = "\(path) belongs to another user, such as the system, so restoring it needs admin rights."
-                }
-                if access(path, R_OK) != 0, st.st_mode & S_IFMT != S_IFLNK {
-                    if errno == EPERM {
-                        plan.needsFullDiskAccess = true
-                    } else {
-                        plan.readNeedsAdmin = true
-                        if plan.needsAdmin[root] == nil { plan.needsAdmin[root] = "Only an admin can read \(path)." }
-                    }
-                    plan.unreadable.append(path)
-                }
+            let found = scan(root)
+            plan.directories += found.directories
+            plan.files += found.files
+            plan.symlinks += found.symlinks
+            plan.logicalBytes += found.logicalBytes
+            if plan.needsAdmin[root] == nil, let reason = found.adminReason { plan.needsAdmin[root] = reason }
+            if let reason = found.cannotDelete { plan.cannotDelete[root] = reason }
+            if found.privacyBlocked { plan.needsFullDiskAccess = true }
+            if found.readNeedsAdmin { plan.readNeedsAdmin = true }
+            plan.unreadable += found.unreadable
+            for link in found.links where !roots.contains(where: { Paths.isInside(link.target, $0) })
+                && !expected.contains(where: { link.path.contains($0) }) {
+                externalLinks.append((link.path, link.target))
             }
-            plan.sizes[root] = rootBytes
-            plan.allocatedBytes += rootBytes
-            if let unlisted {
+            plan.sizes[root] = found.allocatedBytes
+            plan.allocatedBytes += found.allocatedBytes
+            if let unlisted = found.unlisted {
                 plan.unlistedFolders[root] = unlisted
-            } else if isFolder, rootEntries == 0 {
+            } else if found.isFolder, found.entries == 0 {
                 plan.emptyFolders.insert(root)
             }
         }
         for candidate in candidates where plan.sizes[candidate.path] == nil {
-            var bytes: Int64 = 0
-            var entries = 0
-            var isFolder = false
-            var unlisted: String?
-            walk(candidate.path, unlisted: { unlisted = unlisted ?? $0 }) { path, st in
-                if path == candidate.path { isFolder = st.st_mode & S_IFMT == S_IFDIR }
-                if st.st_mode & S_IFMT != S_IFDIR { entries += 1 }
-                bytes += Int64(st.st_blocks) * 512
-            }
-            plan.sizes[candidate.path] = bytes
-            if let unlisted {
+            let found = scan(candidate.path)
+            plan.sizes[candidate.path] = found.allocatedBytes
+            if let unlisted = found.unlisted {
                 plan.unlistedFolders[candidate.path] = unlisted
-            } else if isFolder, entries == 0 {
+            } else if found.isFolder, found.entries == 0 {
                 plan.emptyFolders.insert(candidate.path)
             }
         }

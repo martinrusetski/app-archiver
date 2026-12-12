@@ -105,6 +105,10 @@ final class AppModel {
     @ObservationIgnored var context: DiscoveryContext?
     /// Counts plans started for each item, so an older plan that finishes late doesn't replace a newer one.
     @ObservationIgnored private var planGeneration: [String: Int] = [:]
+    /// What the refreshes found walking each path, so the next refresh walks only what changed.
+    @ObservationIgnored let scans: ScanCache
+    /// When the last finished refresh started. Nil walks everything again.
+    @ObservationIgnored private var scanMark: ScanMark?
 
     let engine: ProfileEngine
     let library = Library()
@@ -119,6 +123,9 @@ final class AppModel {
             startupError = "\(error)"
         }
         installed = InstalledCache.load()
+        let saved = SavedScans.load()
+        scans = ScanCache(saved?.scans ?? [:])
+        scanMark = saved?.mark
         choices = choiceStore.all()
         needsFullDiskAccess = installed.contains { $0.plan?.needsFullDiskAccess == true }
         // Before the default folder was a setting, the last folder used served as one.
@@ -174,7 +181,12 @@ final class AppModel {
         let choices = choices
         let engine = engine
         let library = library
-        let (items, context, opened) = await Task.detached {
+        let scans = scans
+        let mark = scanMark
+        // Taken before looking at the disk, so the next refresh also sees changes made during this one.
+        let moment = FolderChanges.now
+        let (items, context, opened) = await Task.detached(priority: .utility) {
+            scans.forget(mark?.changes() ?? .all)
             let items = engine.scan()
             let opened = Dictionary(items.map { ($0.path, LastOpened.date(for: $0)) }, uniquingKeysWith: { a, _ in a })
             return (items, DiscoveryContext(engine: engine, items: items), opened)
@@ -201,15 +213,17 @@ final class AppModel {
         }
         archiveFolders = library.folders
 
-        // Work out sizes a few items at a time. Big apps take a while to walk.
+        // Work out sizes a few items at a time. Big apps take a while to walk, so this runs at
+        // background priority, which keeps it on the efficiency cores. Unchanged paths aren't walked again.
+        scans.startPass()
         await withTaskGroup(of: (String, Result<Plan, Error>).self) { group in
             var pending = items[...]
             func startNext() {
                 guard let item = pending.popFirst() else { return }
-                group.addTask {
+                group.addTask(priority: .background) {
                     (item.path, Result {
                         try Planner.plan(item, engine: engine, choices: choices[item.path] ?? ItemChoices(), context: context,
-                                         readingAppFiles: false)
+                                         readingAppFiles: false, scans: scans)
                     })
                 }
             }
@@ -232,8 +246,14 @@ final class AppModel {
         if refreshRequested { return }
         for index in installed.indices { installed[index].size = installed[index].currentSize }
         needsFullDiskAccess = installed.contains { $0.plan?.needsFullDiskAccess == true }
+        scans.finishPass()
+        let newMark = ScanMark(moment: moment)
+        scanMark = newMark
         let snapshot = installed
-        await Task.detached { InstalledCache.save(snapshot) }.value
+        await Task.detached(priority: .background) {
+            InstalledCache.save(snapshot)
+            SavedScans.save(scans, mark: newMark)
+        }.value
     }
 
     func update(_ path: String, _ change: (inout InstalledItem) -> Void) {
