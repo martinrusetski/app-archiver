@@ -53,10 +53,10 @@ struct RestoreSheet: View {
                         Toggle("Restore only what's missing", isOn: $skipExisting)
                             .disabled(missing.isEmpty)
                     } footer: {
-                        Text(missing.isEmpty
-                             ? "Everything is already on this Mac. Move the installed copy to the Trash to restore over it."
-                             : "Existing files are never overwritten.")
-                            .foregroundStyle(.secondary)
+                        if missing.isEmpty {
+                            Text("Already on this Mac. Trash the installed copy to restore over it.")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 if needsHelper {
@@ -72,13 +72,13 @@ struct RestoreSheet: View {
                 }
                 if entry.isDamaged {
                     Section {
-                        Label("The last check found this archive damaged. A restore stops at the first damaged part.", systemImage: "xmark.shield.fill")
+                        Label("Damaged at the last check. The restore stops at the first bad part.", systemImage: "xmark.shield.fill")
                             .foregroundStyle(.red)
                     }
                 }
                 if entry.info.state != .verified {
                     Section {
-                        Label("This archive was never verified. Check it before restoring.", systemImage: "exclamationmark.triangle.fill")
+                        Label("This archive was never checked.", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
                 }

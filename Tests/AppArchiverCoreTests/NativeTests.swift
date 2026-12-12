@@ -128,7 +128,7 @@ struct NativeTests {
         #expect(byPath["\(lib)/Application Support/Unrelated"] == nil)
         #expect(byPath["\(lib)/Group Containers/\(fixture.team).com.example.notinstalled"]?.isConfident == false,
                 "another app's group from the same developer is only a guess")
-        #expect(plan.warnings.contains { $0.contains("sandboxed") })
+        #expect(plan.warnings.contains { $0.contains("sandbox container") })
         #expect(byPath["\(lib)/Preferences/com.example.other.plist"] == nil)
 
         #expect(plan.sharedWith == ["\(lib)/Group Containers/\(fixture.team).shared": ["Other App"]])

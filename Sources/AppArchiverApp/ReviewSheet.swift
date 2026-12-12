@@ -43,7 +43,7 @@ struct ReviewSheet: View {
                         ShortcutToggle(
                             title: "Leave a shortcut where the app was",
                             isOn: $leaveShortcut, available: deletesOriginals,
-                            help: "A small app with \(item.name)'s name and icon, so the Dock, Launchpad and Spotlight still find it. Opening it opens App Archiver to restore \(item.name)."
+                            help: "Keeps \(item.name) in the Dock and Spotlight. Opening it offers to restore \(item.name)."
                         )
                     }
                 } footer: {

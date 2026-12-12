@@ -152,7 +152,7 @@ extension AppModel {
             await reloadArchives()
             if (error as NSError).domain == NSCocoaErrorDomain, (error as NSError).code == NSFeatureUnsupportedError {
                 // Dropbox and Google Drive folders have no Trash on this Mac. App Archiver doesn't delete instead.
-                return "The folder this archive is in has no Trash on this Mac, which happens in folders Dropbox or Google Drive sync. App Archiver doesn't delete archives outright. Delete it in Finder, or move it out of that folder first."
+                return "This folder has no Trash. Delete the archive in Finder."
             }
             return "Couldn't move the archive to the Trash: \(error.localizedDescription)"
         }

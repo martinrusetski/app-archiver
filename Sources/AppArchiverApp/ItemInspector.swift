@@ -164,7 +164,7 @@ struct ItemInspector: View {
             LabeledContent("On disk") { Text(Bytes.format(plan.allocatedBytes)).monospacedDigit() }
             if plan.freedBytes != plan.allocatedBytes {
                 LabeledContent("Freed by archiving") { Text(Bytes.format(plan.freedBytes)).monospacedDigit() }
-                    .help("Once the Trash is emptied. Paths other apps also use are archived but stay")
+                    .help("After you empty the Trash")
             }
             LabeledContent("Contents") {
                 Text("\(plan.files.formatted()) files, \(plan.directories.formatted()) folders").monospacedDigit()

@@ -17,9 +17,6 @@ struct SettingsView: View {
                 .help("List the archives in another folder, such as one on an external drive")
             } header: {
                 Text("Archive folders")
-            } footer: {
-                Text("App Archiver lists the archives in these folders, and new archives go to the default one. Removing a folder only stops listing it. Nothing is deleted.")
-                    .foregroundStyle(.secondary)
             }
 
             Section {
@@ -88,7 +85,7 @@ struct SettingsView: View {
         switch model.helper {
         case .unavailable(let reason): return reason
         case .failed(let reason): return "Couldn't install it: \(reason)"
-        default: return "Needed for files that need admin rights."
+        default: return "For files in system folders that need admin rights."
         }
     }
 
@@ -115,7 +112,7 @@ struct SettingsView: View {
                         Image(systemName: "minus.circle")
                     }
                     .buttonStyle(.borderless)
-                    .help("Stop listing this folder and its archives. Nothing is deleted.")
+                    .help("Stop listing this folder")
                 }
             }
         } label: {

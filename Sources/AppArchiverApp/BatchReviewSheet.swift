@@ -45,7 +45,7 @@ struct BatchReviewSheet: View {
                         ShortcutToggle(
                             title: "Leave a shortcut where each app was",
                             isOn: $leaveShortcut, available: deleteOriginals,
-                            help: "A small app with the app's name and icon, so the Dock, Launchpad and Spotlight still find it. Opening it opens App Archiver to restore the app. Steam games don't get one."
+                            help: "Keeps each app in the Dock and Spotlight. Opening it offers to restore the app. Steam games don't get one."
                         )
                     }
                 }

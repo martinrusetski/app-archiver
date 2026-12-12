@@ -118,7 +118,7 @@ struct LibraryView: View {
             Button("Check") { model.verify(model.checkableArchives) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Each archive is read back and every part and file is checked. Archives in synced folders are downloaded for the check and removed again afterwards.")
+            Text("Archives in synced folders get downloaded for the check.")
         }
         .alert("App Archiver can't find this app's archive", isPresented: Binding(
             get: { model.orphanedShortcut != nil }, set: { if !$0 { model.orphanedShortcut = nil } }

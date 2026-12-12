@@ -26,7 +26,7 @@ struct OperationSheet: View {
                     Button(operation.isCancelling ? "Stopping…" : "Cancel") { operation.cancel() }
                         .keyboardShortcut(.cancelAction)
                         .disabled(!operation.canCancel || operation.isCancelling)
-                        .help(operation.canCancel ? cancelHelp : "This step can't be stopped. It finishes in a moment.")
+                        .help(operation.canCancel ? cancelHelp : "This step can't be stopped.")
                 } else {
                     if case .archived(let result, _) = operation.outcome {
                         Button("Show in Finder") {
@@ -46,7 +46,7 @@ struct OperationSheet: View {
 
     private var cancelHelp: String {
         switch operation.kind {
-        case .archive: "Stop and remove the unfinished archive. The originals stay."
+        case .archive: "Remove the unfinished archive"
         case .restore: "Stop before anything is put back."
         case .check: "Stop checking."
         }
@@ -75,7 +75,7 @@ struct OperationSheet: View {
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()
             }
-            Text("The Mac stays awake until this is done. Don't disconnect drives it uses.")
+            Text("Don't disconnect drives until it's done.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -245,9 +245,9 @@ extension String {
 
 func cancelledNote(_ kind: Operation.Kind) -> String {
     switch kind {
-    case .archive: "The unfinished archive was removed. The originals are untouched."
+    case .archive: "The unfinished archive was removed, and the original files were kept in place."
     case .restore: "Nothing was put back."
-    case .check: "The check stopped before it finished."
+    case .check: "Check stopped."
     }
 }
 

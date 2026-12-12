@@ -191,7 +191,7 @@ public struct GuardedFileOperations: FileOperations {
 
 public enum HelperInfo {
     public static let machServiceName = "app.apparchiver.helper"
-    public static let fullDiskAccessHint = "Only an admin can read some of this app's files, so App Archiver's helper reads them, and the rest of its data is somewhere macOS protects. Give the helper Full Disk Access: add App Archiver.app/Contents/MacOS/AppArchiverHelper under System Settings > Privacy & Security > Full Disk Access."
+    public static let fullDiskAccessHint = "The helper needs Full Disk Access. Add App Archiver.app/Contents/MacOS/AppArchiverHelper in System Settings › Privacy & Security › Full Disk Access."
     public static let plistName = "app.apparchiver.helper.plist"
     public static let appIdentifier = "app.apparchiver.AppArchiver"
     public static let cliIdentifier = "app.apparchiver.cli"

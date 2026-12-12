@@ -21,7 +21,7 @@ struct DestinationSection: View {
                             .help(destination)
                     }
                     Button("Choose…", action: choose)
-                        .help("Save somewhere else. The default folder is set in Settings.")
+                        .help("Save somewhere else")
                         .fixedSize()
                 }
             }
@@ -39,7 +39,7 @@ struct DestinationSection: View {
     @ViewBuilder
     private func note(_ folder: String, needed: Int64) -> some View {
         if !Self.isReachable(folder) {
-            Text("This folder isn't reachable. Connect its drive or choose another folder.").foregroundStyle(.red)
+            Text("Can't reach this folder.").foregroundStyle(.red)
         } else if let free = DiskSpace.free(at: FileManager.default.fileExists(atPath: folder) ? folder : (folder as NSString).deletingLastPathComponent) {
             if free < needed {
                 Text("\(Bytes.format(free)) free. Archives are usually smaller than the \(Bytes.format(needed)) of files, but they might not fit.")

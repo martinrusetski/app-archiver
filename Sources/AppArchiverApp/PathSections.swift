@@ -48,9 +48,6 @@ struct PathSections: View {
                     .controlSize(.small)
                     .help("Add a folder or file the search didn't find, such as saves kept somewhere else")
             }
-        } footer: {
-            Text("Switched-off paths stay as they are and aren't archived.")
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -106,14 +103,13 @@ struct PathSections: View {
             return ("Also used by \(others.joined(separator: ", ")). Archived, but stays.", false)
         }
         if !required && !candidate.isConfident {
-            // Once ticked, drop the advice to tick it.
-            let ticked = plan.roots.contains(candidate.path)
-            let reason = ticked ? candidate.reason.components(separatedBy: " Tick it").first ?? candidate.reason : candidate.reason
-            return (reason, !ticked)
+            // The switch says what to do, so drop any advice to tick it.
+            let reason = candidate.reason.components(separatedBy: " Tick it").first ?? candidate.reason
+            return (reason, !plan.roots.contains(candidate.path))
         }
         switch candidate.category {
-        case .caches: return ("Cache or log. The app makes it again.", false)
-        case .system: return (helperRunning ? "System file" : "System file. Needs the helper: install it in Settings, or switch this off.", false)
+        case .caches: return ("Caches and log files, not needed for the app to work", false)
+        case .system: return (helperRunning ? "System file" : "Needs the helper. Install it in Settings.", false)
         case .app, .data: return nil
         }
     }
@@ -164,7 +160,6 @@ struct PathSections: View {
         }
     }
 
-    @ViewBuilder
     private func addPaths() {
         let new = Self.choosePaths(for: item, excluding: choices.extraPaths)
         guard !new.isEmpty else { return }

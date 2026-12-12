@@ -142,7 +142,7 @@ public struct Discovery: Sendable {
                         let reason = rule.reason
                             ?? (shared ? "Shared by \(family.displayName) apps"
                                 : confident ? "Where \(family.displayName) keeps this app's files"
-                                : "Might belong to the app. Tick it if it does")
+                                : "Might belong to the app")
                         found[path] = Candidate(path: path, category: rule.category ?? category(of: path),
                                                 isConfident: confident, reason: reason)
                     }
@@ -265,7 +265,7 @@ public struct Discovery: Sendable {
                     add(folder, entry, confident: true, reason: "Named after the app")
                 } }
                 for guess in guesses { for entry in byName[folder.path]?[guess] ?? [] {
-                    add(folder, entry, confident: false, reason: "Name looks like the app's. Tick it if it belongs to the app")
+                    add(folder, entry, confident: false, reason: "Name matches the app")
                 } }
             }
         }
@@ -329,7 +329,7 @@ extension Discovery {
                         if confidentKeys.contains(key) {
                             matches.append((path, folder.category, true, "In \(entry.name), the developer's folder, named after the app"))
                         } else if guessKeys.contains(key) {
-                            matches.append((path, folder.category, false, "In \(entry.name), the developer's folder. Name looks like the app's. Tick it if it belongs to the app"))
+                            matches.append((path, folder.category, false, "In \(entry.name), the developer's folder. Name matches the app"))
                         }
                     }
                 }

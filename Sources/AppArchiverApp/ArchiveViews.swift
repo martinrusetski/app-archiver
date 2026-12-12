@@ -39,13 +39,13 @@ struct RowStatus: View {
                     .help("The last check found this archive damaged")
             } else if !archive.isAvailable {
                 badge("Drive not connected", "externaldrive.badge.xmark", .secondary)
-                    .help("Connect the drive that holds the archive to restore it")
+                    .help("Drive not connected")
             } else if archive.info.state != .verified {
                 badge("Unverified", "exclamationmark.triangle", .orange)
-                    .help("The archive wasn't read back and checked. Check it before relying on it.")
+                    .help("Not checked yet")
             } else {
                 badge("Archived \(date)", "archivebox.fill", .green)
-                    .help("Not on this Mac. Restore puts it back.")
+                    .help("Not on this Mac")
             }
         }
     }

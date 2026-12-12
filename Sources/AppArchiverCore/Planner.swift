@@ -106,7 +106,7 @@ public enum Planner {
         required = ProfileEngine.removingNested(required + launchers)
         var candidates = required.map { path in
             let reason = path == item.path ? "The item itself"
-                : path == installFolder ? "The folder the app was installed in. The app needs the files next to it"
+                : path == installFolder ? "The app's install folder"
                 : launchers.contains(path) ? "An app that opens this bottle"
                 : "Part of \(item.profile.displayName)"
             return Candidate(path: path, category: .app, isConfident: true, reason: reason)
@@ -120,7 +120,7 @@ public enum Planner {
             // A folder the user ticked stays in the plan when the files that mention it weren't read.
             for path in choices.ticked.sorted() where !candidates.contains(where: { $0.path == path }) && Paths.exists(path) {
                 candidates.append(Candidate(path: path, category: .data, isConfident: false,
-                                            reason: "The app's files mentioned it, and you ticked it"))
+                                            reason: "Mentioned in the app's files"))
             }
             ownership = context.ownership
             familyWarnings = context.discovery.warnings(for: item)
@@ -229,7 +229,7 @@ public enum Planner {
         }
         let home = (engine.home as NSString).appendingPathComponent("Library/Containers")
         if roots.contains(where: { Paths.isInside($0, home) }) {
-            plan.warnings.append("This app is sandboxed, so its data is in a container that macOS manages. App Archiver needs Full Disk Access to archive and restore it.")
+            plan.warnings.append("Its data is in a sandbox container. Give App Archiver Full Disk Access.")
         }
         if !plan.needsAdmin.isEmpty, Privileges.helper == nil {
             plan.warnings.append("\(plan.needsAdmin.count) path(s) need admin rights to delete or restore. \(Privileges.installHint)")
@@ -277,18 +277,16 @@ public enum Planner {
         let homeLinks = links.filter { inHome($0.target) }
         let others = links.filter { !inHome($0.target) }
         var lines = [links.count == 1
-            ? "1 link points outside this archive. The link is archived, but not what it points to."
-            : "\(links.count) links point outside this archive. The links are archived, but not what they point to."]
+            ? "1 link points outside the archive, and its target isn't archived."
+            : "\(links.count) links point outside the archive, and their targets aren't archived."]
         if !homeLinks.isEmpty {
-            let names = Set(homeLinks.map { $0.target == home ? "your home folder" : ($0.target as NSString).lastPathComponent }).sorted()
+            let names = Set(homeLinks.filter { $0.target != home }.map { ($0.target as NSString).lastPathComponent }).sorted()
+            let toHome = homeLinks.contains { $0.target == home }
             let lead = homeLinks.count == links.count ? (links.count == 1 ? "It leads" : "All lead")
                 : homeLinks.count == 1 ? "1 leads" : "\(homeLinks.count) lead"
-            let place = names == ["your home folder"] ? "your home folder"
-                : names.count == 1 ? "a folder in your home folder, \(names[0])" : "folders in your home folder: \(list(names))"
-            let stays = names.count == 1 && homeLinks.count == 1 ? "That folder stays where it is, so the link works again after a restore."
-                : names.count == 1 ? "That folder stays where it is, so the links work again after a restore."
-                : "Those folders stay where they are, so the links work again after a restore."
-            lines.append("\(lead) to \(place). \(stays)")
+            let place = names.isEmpty ? "your home folder"
+                : toHome ? "your home folder and \(list(names)) in it" : "\(list(names)) in your home folder"
+            lines.append("\(lead) to \(place), which \(names.count + (toHome ? 1 : 0) == 1 ? "stays" : "stay") put.")
         }
         if !others.isEmpty {
             let lead = others.count == links.count ? (links.count == 1 ? "It leads" : "They lead")
