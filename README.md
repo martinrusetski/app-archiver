@@ -48,14 +48,13 @@ swift test
 
 The round-trip tests build a folder full of awkward cases (locked files, deny-delete ACLs, hard links, clones, sparse files, very long paths, decomposed Unicode names), archive it, delete it, restore it and compare the before and after.
 
-To release, set the new version in `VERSION`, commit it to main, then push an annotated tag whose message is the release notes:
+To release, run this on main with everything committed:
 
 ```bash
-git tag -a v0.5.0 -m "0.5.0" -m "What changed, as a Markdown list"
-git push origin v0.5.0
+scripts/release.sh patch        # or minor, major, or a version such as 0.6.0
 ```
 
-The release workflow tests and builds the app, signs it with the Apple Development certificate in the repository's secrets, and publishes the DMG, then the appcast Sparkle reads, then the Homebrew cask. Running the workflow by hand only builds and checks the DMG.
+It runs the tests, drafts release notes from the commits since the last release and opens them in your editor, then sets `VERSION`, commits, tags and pushes. The release workflow builds the app, signs it with the Apple Development certificate in the repository's secrets, and publishes the DMG, then the appcast Sparkle reads, then the Homebrew cask. The script waits for it and checks all three. `--dry-run` runs the checks and shows the notes without changing anything, and `--notes FILE` takes the notes from a file. Running the workflow by hand on GitHub only builds and checks the DMG.
 
 ## Using the app
 

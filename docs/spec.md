@@ -314,7 +314,7 @@ Releases are signed with the Apple Development certificate, not ad hoc. macOS ke
 
 An update replaces the helper's binary inside the app. The running helper quits after a minute without connections, and launchd starts the new one at the next connection. Until then a helper with a different `HelperInfo.version` doesn't count as running.
 
-A tag `vX.Y.Z` that matches `VERSION` starts `.github/workflows/release.yml`. It tests, builds and checks the DMG, then publishes in an order that never points anyone at a missing file: the GitHub release with the DMG, then the appcast entry with the tag's notes, then the cask in `martinrusetski/homebrew-tap`. A retry reuses a DMG already published, since its signature is in the appcast. The cask removes the quarantine attribute, puts `apparchiver` on the PATH, unloads the helper on uninstall, and its zap leaves archives alone.
+`scripts/release.sh` sets `VERSION`, commits, and pushes a tag `vX.Y.Z` with the release notes, which starts `.github/workflows/release.yml`. It tests, builds and checks the DMG, then publishes in an order that never points anyone at a missing file: the GitHub release with the DMG, then the appcast entry with the tag's notes, then the cask in `martinrusetski/homebrew-tap`. A retry reuses a DMG already published, since its signature is in the appcast. The cask removes the quarantine attribute, puts `apparchiver` on the PATH, unloads the helper on uninstall, and its zap leaves archives alone.
 
 ## Safety rules
 
