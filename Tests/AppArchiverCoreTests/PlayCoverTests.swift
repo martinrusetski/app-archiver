@@ -33,7 +33,7 @@ struct PlayCoverTests {
         var profiles = try ProfileEngine.bundledProfiles()
         for index in profiles.indices { profiles[index].postRestore = [] }
         let engine = ProfileEngine(profiles: profiles, home: fixture.home, systemLibrary: "\(fixture.base)/SystemLibrary",
-                                   searchRootsOverride: ["sikarugir": [fixture.applications], "crossover": [], "native": [fixture.applications]],
+                                   searchRootsOverride: ["wine": [fixture.applications], "crossover": [], "native": [fixture.applications]],
                                    receiptsFolder: "\(fixture.base)/receipts", receiptsRoot: fixture.base)
         let items = engine.scan()
         #expect(items.contains { $0.name == "Deep" })

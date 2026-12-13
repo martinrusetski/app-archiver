@@ -12,7 +12,7 @@ App Archiver moves an app and everything that belongs to it into one archive in 
 
 ### In scope for v1
 
-- Sikarugir wrappers.
+- Wine apps: app bundles that hold Windows software and its Wine prefix, such as Sikarugir wrappers.
 - CrossOver bottles, which can be 20 GB or more.
 - Native macOS apps, including big ones that install files under `/Library`: Adobe apps, Microsoft Office, DaVinci Resolve, BlueStacks.
 - Steam games, with Steam's record that they're installed and their Workshop items, so Steam doesn't download them again.
@@ -28,7 +28,7 @@ App Archiver moves an app and everything that belongs to it into one archive in 
 
 ## Terms
 
-- **Item.** One thing the user archives: a native app, a Sikarugir wrapper or a CrossOver bottle.
+- **Item.** One thing the user archives: a native app, a Wine app or a CrossOver bottle.
 - **Path set.** Every file and folder that belongs to an item, as an explicit list of absolute paths.
 - **Shared path.** A path that more than one installed item uses, such as `/Library/Application Support/Adobe/CEP`.
 - **Profile.** A data file that describes where an app family keeps its files and which of them are shared.
@@ -132,7 +132,7 @@ A path another installed item uses is marked shared in whichever category it's i
 
 Two kinds of JSON files ship with the app, so adding one doesn't need a code change.
 
-An item profile (`Profiles/*.json`) says what an item is and where to find it: Sikarugir wrappers, CrossOver bottles, PlayCover games, and ordinary apps (`native`, the fallback). It has `searchRoots` and `searchDepth` (the scan doesn't look inside `.app`, `.bundle`, `.framework` and other bundles), `match.requiredPaths`, `include` and `optionalInclude` path patterns (`{item}`, `{name}`, `{home}`, `{bundleID}`, `{appID}` for Steam games; a pattern that needs a value the item lacks is skipped), `nameFromBundle` for bundles named after their bundle ID, which take the app's display name instead, `expectedExternalLinks`, `warnings` and `postRestore` steps.
+An item profile (`Profiles/*.json`) says what an item is and where to find it: Wine apps, CrossOver bottles, iOS apps installed with PlayCover, Steam games, and ordinary apps (`native`, the fallback). It has `searchRoots` and `searchDepth` (the scan doesn't look inside `.app`, `.bundle`, `.framework` and other bundles), `match.requiredPaths`, `include` and `optionalInclude` path patterns (`{item}`, `{name}`, `{home}`, `{bundleID}`, `{appID}` for Steam games; a pattern that needs a value the item lacks is skipped), `nameFromBundle` for bundles named after their bundle ID, which take the app's display name instead, `expectedExternalLinks`, `warnings` and `postRestore` steps.
 
 A family (`Profiles/Families/*.json`) adds to the generic scanner for a vendor's big apps, whose layout it can't work out alone. A family has:
 
@@ -149,7 +149,7 @@ After a family's rules apply, a guess above or inside a confident path is droppe
 
 Profiles for v1. Each family was checked against the installs on the development Mac, on 2026-12-07.
 
-**Sikarugir wrapper.** Matches an app bundle containing `Contents/Frameworks/SikarugirSdk.framework` and `Contents/SharedSupport/prefix`. The bundle holds the Wine engine (`Contents/SharedSupport/wine`) and the whole prefix, so the path set is the `.app` itself. Things checked on this Mac:
+**Wine app** (`wine`). Matches an app bundle containing `Contents/SharedSupport/prefix/dosdevices`, the Wine prefix that Sikarugir, Kegworks and Wineskin wrappers keep there. The profile was called `sikarugir` and required `SikarugirSdk.framework` until 0.5.0; archives that name `sikarugir` are read as `wine`. Only Sikarugir wrappers were checked. The bundle holds the Wine engine (`Contents/SharedSupport/wine`) and the whole prefix, so the path set is the `.app` itself. Things checked on this Mac:
 
 - The prefix has absolute symlinks, such as `dosdevices/z: -> /`. The archiver stores symlinks and never follows them, or it would try to archive the whole disk.
 - `Info.plist` keys such as `Symlink My Pictures = $HOME/Pictures` make Wine user folders point into the real home folder. A game that saves into "My Documents" may write outside the bundle. The profile reads these keys and shows a warning naming the linked folders, so the user can add a save folder on the review screen.
@@ -332,7 +332,7 @@ An update replaces the helper's binary inside the app. The running helper quits 
 ## Testing
 
 - Round-trip tests on a fixture folder that contains every hard case: xattrs, resource forks, ACLs, `uchg` and `hidden` flags, hard links, APFS clones, sparse files, relative, absolute and broken symlinks, a symlink to `/`, root-owned files, empty files, NFD Unicode names, very long paths. Archive, delete, restore, then compare an `aa manifest` of the result with one taken before. They must match apart from the attributes listed in the restore report.
-- The same round trip on a real Sikarugir wrapper and a real CrossOver bottle, followed by launching the game and loading a save.
+- The same round trip on a real Wine app (a Sikarugir wrapper) and a real CrossOver bottle, followed by launching the game and loading a save.
 - Synced-folder tests with a fake service whose removed files keep their size but read as zeros, pruning either the whole package (like iCloud Drive) or single files (like Dropbox), to check that the library doesn't download anything and that restore and Check download what they need and remove it again. A manual check against a real Dropbox folder.
 - A restore to another volume, on a disk image the test mounts, compared like the round trip.
 - Cancel tests at each step: writing, verifying, unpacking, checking, and just before deleting.

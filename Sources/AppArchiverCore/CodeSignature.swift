@@ -11,7 +11,7 @@ public enum CodeSignature {
     /// opening it. An app whose files were changed after its developer signed it passes while it
     /// stays where it was installed, but its restored copy is refused as damaged. An app signed ad hoc,
     /// with no developer behind the signature, still opens when restored with a broken signature, so
-    /// it isn't flagged: wrappers such as Sikarugir's sign themselves ad hoc and then change their files.
+    /// it isn't flagged: Wine apps such as Sikarugir and Wineskin wrappers sign themselves ad hoc and then change their files.
     public static func problem(at path: String) -> String? {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess,

@@ -100,3 +100,19 @@ public struct ArchivePackage: Sendable {
         try encoder.encode(info).write(to: infoURL, options: .atomic)
     }
 }
+
+extension ArchiveInfo.ItemInfo {
+    /// Profiles that were renamed, so archives made before keep finding theirs.
+    static let renamedProfiles = ["sikarugir": "wine"]
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        let profile = try container.decode(String.self, forKey: .profile)
+        self.profile = Self.renamedProfiles[profile] ?? profile
+        kind = try container.decode(String.self, forKey: .kind)
+        path = try container.decode(String.self, forKey: .path)
+        bundleIdentifier = try container.decodeIfPresent(String.self, forKey: .bundleIdentifier)
+        version = try container.decodeIfPresent(String.self, forKey: .version)
+    }
+}

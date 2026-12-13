@@ -218,7 +218,7 @@ struct LibraryView: View {
             ContentUnavailableView(
                 "Nothing to archive",
                 systemImage: "internaldrive",
-                description: Text("No apps, wrappers or bottles found.")
+                description: Text("No apps or games found.")
             )
         }
     }

@@ -9,10 +9,10 @@ struct LinkWarningTests {
 
     @Test func homeFolderLinksAreNamedAndOthersListed() throws {
         let links = [
-            (path: "\(prefix)/users/Sikarugir/My Pictures", target: "\(home)/Pictures"),
-            (path: "\(prefix)/users/Sikarugir/My Music", target: "\(home)/Music"),
-            (path: "\(prefix)/users/Sikarugir/Desktop", target: "\(home)/Desktop"),
-            (path: "\(prefix)/users/Sikarugir/Also Pictures", target: "\(home)/Pictures"),
+            (path: "\(prefix)/users/wine/My Pictures", target: "\(home)/Pictures"),
+            (path: "\(prefix)/users/wine/My Music", target: "\(home)/Music"),
+            (path: "\(prefix)/users/wine/Desktop", target: "\(home)/Desktop"),
+            (path: "\(prefix)/users/wine/Also Pictures", target: "\(home)/Pictures"),
             (path: "\(prefix)/Program Files/Game/UserData", target: "\(home)/Documents/Wine GameSaves/Game/UserData"),
             (path: "\(app)/Contents/Resources/shared", target: "/Users/Shared/Game"),
         ]

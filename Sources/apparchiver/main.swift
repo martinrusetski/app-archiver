@@ -2,7 +2,7 @@ import AppArchiverCore
 import Foundation
 
 let usage = """
-apparchiver: archive apps, Wine wrappers and CrossOver bottles, and restore them exactly.
+apparchiver: archive apps, games and CrossOver bottles, and restore them exactly.
 
 Usage:
   apparchiver scan
@@ -28,7 +28,7 @@ Usage:
   apparchiver shortcuts [--add] [--refresh]
       List archived apps and whether a shortcut is where each was. With --add, leave one for
       each archived app that can have one and has none: opening it opens App Archiver to
-      restore the app. Not for apps installed somewhere else, Steam games or PlayCover apps.
+      restore the app. Not for apps installed somewhere else, Steam games or iOS apps.
       With --refresh, make the shortcuts already there again, with this version's icon.
   apparchiver helper
       Say whether App Archiver's helper is installed. It does what needs admin rights:
@@ -134,7 +134,7 @@ func resolveItem(_ text: String, engine: ProfileEngine) throws -> Item {
     if text.contains("/") {
         let path = Paths.absolute(text)
         guard let item = engine.item(at: path) else {
-            throw ArchiverError("No profile matches \(path). App Archiver handles apps, Sikarugir wrappers and CrossOver bottles.")
+            throw ArchiverError("No profile matches \(path). App Archiver handles apps, Wine apps and CrossOver bottles.")
         }
         return item
     }
@@ -456,7 +456,7 @@ func listShortcuts(add: Bool, refresh: Bool) throws {
         } else if Paths.exists(item.path) {
             status = "installed"
         } else if let kind = Profile.Kind(rawValue: item.kind), !Shortcut.suits(profile: item.profile, kind: kind, path: item.path) {
-            status = "can't have one (\(item.profile == "steam" ? "Steam game" : item.profile == "playcover" ? "PlayCover app" : "not an app"))"
+            status = "can't have one (\(item.profile == "steam" ? "Steam game" : item.profile == "playcover" ? "iOS app" : "not an app"))"
         } else if let id = item.bundleIdentifier, let other = Shortcut.installedCopies(of: id).first {
             status = "installed at \(other)"
         } else if add {

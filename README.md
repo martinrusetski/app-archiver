@@ -2,7 +2,7 @@
 
 A Mac app that moves a big app or game, along with its settings, data and caches, into a single archive to free up disk space. Later it puts everything back exactly as it was, with the same paths, owners, permissions, flags, extended attributes, ACLs, timestamps, hard links and sparse files.
 
-It handles ordinary apps, CrossOver bottles, Sikarugir wrappers, PlayCover games and Steam games. Archives can go to any folder, including one on an external drive or one that iCloud Drive, Dropbox or Google Drive syncs.
+It handles ordinary apps, Steam games and CrossOver bottles. Archives can go to any folder, including one on an external drive or one that iCloud Drive, Dropbox or Google Drive syncs.
 
 The design notes are in [docs/spec.md](docs/spec.md).
 
@@ -64,7 +64,7 @@ Select an app to see what belongs to it in the panel on the right. App Archiver 
 
 Click **Archive** to review what will be saved and choose a folder. The default folder is set in Settings, which also lists every folder App Archiver looks in for archives. Add a folder there, such as one on an external drive, or remove one you no longer use. Removing a folder only stops listing its archives. App Archiver writes the archive, reads it back to check it, and, if you ask it to, moves the originals to the Trash. To get the app back, select it and click **Restore**.
 
-When the originals go to the Trash, App Archiver can leave a shortcut where the app was: a small app with the same name and the app's icon in gray with an archive badge, so the Dock, Launchpad and Spotlight still find it and it's clear the app isn't here. Opening the shortcut opens App Archiver at the app's archive, ready to restore. Turn it on with **Leave a shortcut where the app was** in the archive sheet, or add one later from an archived app's details. A restore replaces the shortcut with the app. Steam games and PlayCover apps don't get one.
+When the originals go to the Trash, App Archiver can leave a shortcut where the app was: a small app with the same name and the app's icon in gray with an archive badge, so the Dock, Launchpad and Spotlight still find it and it's clear the app isn't here. Opening the shortcut opens App Archiver at the app's archive, ready to restore. Turn it on with **Leave a shortcut where the app was** in the archive sheet, or add one later from an archived app's details. A restore replaces the shortcut with the app. Steam games and iOS apps don't get one.
 
 The shortcut has its own bundle ID, so the App Store, updaters and other apps don't take it for the real app. It only opens App Archiver: double-clicking a document the app opened, or a link it handled, doesn't reach it.
 
@@ -126,9 +126,15 @@ When iCloud Drive, Dropbox or Google Drive removes an archive's local copy to sa
 
 Dropbox and Google Drive folders have no Trash on the Mac, so App Archiver won't delete archives stored there. Delete those in Finder.
 
+## Wine and iOS apps
+
+A Wine app is a Mac app that carries Windows software with its own copy of Wine, as Sikarugir, Kegworks and Wineskin make them. App Archiver recognizes one by the Wine prefix inside it (`Contents/SharedSupport/prefix`) and archives the whole app. Some Wine apps link Windows folders such as My Documents to your home folder, so a game's saves can end up outside the app. The review screen names those folders, and you can add a save folder to the archive there. Only Sikarugir's apps have been tried so far.
+
+iOS apps installed with PlayCover keep their data in a container of their own and settings in PlayCover's. The archive holds all of it: the app, its container, its launcher in `~/Applications/PlayCover`, and PlayCover's settings, keymaps and keychain for it. PlayCover has to be installed to run the app after a restore.
+
 ## Known limits
 
-- An app modified after its developer signed it opens fine where it was installed, but macOS may refuse to open the restored copy. Restored files get a `com.apple.provenance` attribute that can't be removed, which makes macOS check the app's signature again. The review screen warns you about these apps. Apps signed only ad hoc, such as Sikarugir and Wineskin wrappers, aren't flagged: they open after a restore even when their files changed.
+- An app modified after its developer signed it opens fine where it was installed, but macOS may refuse to open the restored copy. Restored files get a `com.apple.provenance` attribute that can't be removed, which makes macOS check the app's signature again. The review screen warns you about these apps. Apps signed only ad hoc, such as most Wine apps, aren't flagged: they open after a restore even when their files changed.
 - Restores only work for the same user that made the archive, at the original paths. Those can be on another drive, which must be connected.
 - Steam games need Steam to play after a restore. Steam's own archive leaves the games out, since they're listed on their own.
 - Quit CrossOver programs before you archive a bottle. App Archiver can miss a Windows program that runs from a different folder.

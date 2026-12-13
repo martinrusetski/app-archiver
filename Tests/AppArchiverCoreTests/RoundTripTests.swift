@@ -254,15 +254,21 @@ struct RoundTripTests {
 }
 
 struct ProfileTests {
+    @Test func archivesFromBeforeTheWineRenameFindTheirProfile() throws {
+        let json = #"{"name":"Game","profile":"sikarugir","kind":"appBundle","path":"/Applications/Game.app"}"#
+        let item = try JSONDecoder().decode(ArchiveInfo.ItemInfo.self, from: Data(json.utf8))
+        #expect(item.profile == "wine")
+    }
+
     @Test func findsWrappersAndBottles() throws {
         let base = realPath(NSTemporaryDirectory()) + "/apparchiver-profiles-\(UUID().uuidString)"
         defer { try? FileManager.default.removeItem(atPath: base) }
         let wrapper = "\(base)/Applications/Games/Fake Game.app"
-        for folder in ["Contents/Frameworks/SikarugirSdk.framework", "Contents/SharedSupport/prefix/dosdevices"] {
-            try FileManager.default.createDirectory(atPath: "\(wrapper)/\(folder)", withIntermediateDirectories: true)
-        }
+        // Any app with a Wine prefix inside, whichever tool made it.
+        try FileManager.default.createDirectory(atPath: "\(wrapper)/Contents/SharedSupport/prefix/dosdevices",
+                                                withIntermediateDirectories: true)
         symlink("/", "\(wrapper)/Contents/SharedSupport/prefix/dosdevices/z:")
-        let plist: NSDictionary = ["CFBundleIdentifier": "com.sikarugir.fake", "Symlink My Documents": "$HOME/Documents",
+        let plist: NSDictionary = ["CFBundleIdentifier": "com.example.fake", "Symlink My Documents": "$HOME/Documents",
                                    "Symlink My Music": ""]
         plist.write(toFile: "\(wrapper)/Contents/Info.plist", atomically: true)
         let notAWrapper = "\(base)/Applications/Other.app/Contents"
@@ -277,11 +283,12 @@ struct ProfileTests {
 
         let engine = ProfileEngine(
             profiles: try ProfileEngine.bundledProfiles(), home: "\(base)/home",
-            searchRootsOverride: ["sikarugir": ["\(base)/Applications"], "crossover": [bottles], "native": ["\(base)/Applications"]]
+            searchRootsOverride: ["wine": ["\(base)/Applications"], "crossover": [bottles], "native": ["\(base)/Applications"]]
         )
         let items = engine.scan()
         #expect(items.map(\.name) == ["Fake Game", "My Bottle"])
-        #expect(items[0].bundleIdentifier == "com.sikarugir.fake")
+        #expect(items[0].bundleIdentifier == "com.example.fake")
+        #expect(items[0].profile.id == "wine")
 
         let wrapperPlan = try Planner.plan(items[0], engine: engine)
         #expect(wrapperPlan.roots == [wrapper])
@@ -322,7 +329,7 @@ struct ProfileTests {
 
         let engine = ProfileEngine(
             profiles: try ProfileEngine.bundledProfiles(), home: "\(base)/home",
-            searchRootsOverride: ["sikarugir": [], "playcover": [], "crossover": [bottles], "native": ["\(base)/Applications"]]
+            searchRootsOverride: ["wine": [], "playcover": [], "crossover": [bottles], "native": ["\(base)/Applications"]]
         )
         let items = engine.scan()
         #expect(Set(items.map(\.path)) == ["\(bottles)/Train", "\(bottles)/Castle", orphan, plain])

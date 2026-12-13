@@ -51,7 +51,7 @@ struct NativeFixture {
         var profiles = try ProfileEngine.bundledProfiles()
         for index in profiles.indices { profiles[index].postRestore = [] }
         engine = ProfileEngine(profiles: profiles, home: home, systemLibrary: "\(base)/SystemLibrary",
-                               searchRootsOverride: ["sikarugir": [applications], "crossover": [], "native": [applications]],
+                               searchRootsOverride: ["wine": [applications], "crossover": [], "native": [applications]],
                                receiptsFolder: "\(base)/receipts", receiptsRoot: base)
     }
 

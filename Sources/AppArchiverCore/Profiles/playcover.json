@@ -1,6 +1,6 @@
 {
   "id": "playcover",
-  "displayName": "PlayCover game",
+  "displayName": "iOS app",
   "kind": "appBundle",
   "nameFromBundle": true,
   "searchRoots": ["{home}/Library/Containers/io.playcover.PlayCover/Applications"],

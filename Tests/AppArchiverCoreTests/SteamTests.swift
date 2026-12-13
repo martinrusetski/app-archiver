@@ -57,7 +57,7 @@ struct SteamTests {
         try makeLibrary()
         defer { try? FileManager.default.removeItem(atPath: home) }
         let engine = ProfileEngine(profiles: try ProfileEngine.bundledProfiles(), home: home,
-                                   searchRootsOverride: ["native": [], "sikarugir": [], "crossover": [], "playcover": []])
+                                   searchRootsOverride: ["native": [], "wine": [], "crossover": [], "playcover": []])
         let games = engine.scan().filter { $0.profile.id == "steam" }
         #expect(games.map(\.name) == ["Factorio", "Leftover"], "Steam's own folders and empty ones aren't games")
 
