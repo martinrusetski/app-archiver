@@ -5,5 +5,23 @@
     <link>https://raw.githubusercontent.com/martinrusetski/app-archiver/main/appcast.xml</link>
     <description>Updates for App Archiver</description>
     <language>en</language>
+    <item>
+      <title>0.5.0</title>
+      <pubDate>Sun, 13 Dec 2026 21:58:19 GMT</pubDate>
+      <sparkle:version>37</sparkle:version>
+      <sparkle:shortVersionString>0.5.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/martinrusetski/app-archiver/releases/download/v0.5.0/AppArchiver-v0.5.0.dmg" sparkle:edSignature="1NqWpyLNH2DzU+9rd/0BY2hsO4bpDfTxofVuigwYpV+NrBS1p5r4UOL+yS7f5T0LLsmHRntw/zOvQLg11HQ1Aw==" length="5214082" type="application/octet-stream" />
+      <description sparkle:format="plain-text">First public release. Needs macOS 14 or later on a Mac with Apple silicon.
+
+- Archives an app or game, with its settings, data and caches, into one `.apparchive`, reads it back to check it, and can move the originals to the Trash.
+- Restores everything to the same paths, with owners, permissions, flags, extended attributes, ACLs, timestamps, hard links and sparse files.
+- Knows ordinary apps, CrossOver bottles, Sikarugir wrappers, PlayCover games and Steam games, with rules for Adobe, Microsoft Office, DaVinci Resolve and BlueStacks.
+- Saves archives to any folder, including external drives and folders that iCloud Drive, Dropbox or Google Drive sync.
+- Can leave a shortcut where an archived app was, so the Dock and Spotlight still find it and opening it offers the restore.
+- Comes with the `apparchiver` command-line tool.
+
+App Archiver isn't notarized, so macOS blocks the downloaded copy the first time. See the README for how to open it. Later versions install from App Archiver &gt; Check for Updates.</description>
+    </item>
   </channel>
 </rss>
