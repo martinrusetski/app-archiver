@@ -1,0 +1,188 @@
+name: Release
+
+# A tag such as v0.5.0 builds, signs and publishes a release: the DMG on GitHub, then the appcast
+# Sparkle reads, then the Homebrew cask. Running it by hand builds and checks the DMG only.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The build number counts the commits on main.
+          fetch-depth: 0
+
+      - name: Check the version and secrets
+        id: version
+        env:
+          CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          test -n "$CERTIFICATE" || { echo 'Missing SIGNING_CERTIFICATE_P12'; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "v$VERSION" || { echo "The tag doesn't match VERSION ($VERSION)"; exit 1; }
+            test -n "$SPARKLE_PRIVATE_KEY" || { echo 'Missing SPARKLE_PRIVATE_KEY'; exit 1; }
+            test -n "$TAP_KEY" || { echo 'Missing HOMEBREW_TAP_DEPLOY_KEY'; exit 1; }
+            git merge-base --is-ancestor HEAD origin/main || { echo 'The tag must be on main'; exit 1; }
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+          echo "dmg=build/AppArchiver-v$VERSION.dmg" >> "$GITHUB_OUTPUT"
+
+      # The helper accepts only programs signed by the same developer team, and macOS keeps Full
+      # Disk Access across updates only for the same signature, so releases need the real certificate.
+      - name: Import the signing certificate
+        env:
+          CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          # The certificate's issuer, so codesign can build the chain to Apple's root.
+          curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$RUNNER_TEMP/wwdr.cer"
+          security import "$RUNNER_TEMP/wwdr.cer" -k "$KEYCHAIN" || true
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk -F'"' '/Apple Development/ { print $2; exit }')"
+          test -n "$IDENTITY" || { echo 'No Apple Development identity in the certificate'; exit 1; }
+          echo "SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: swift test
+
+      - name: Build the DMG
+        env:
+          BUILD_NUMBER: ${{ steps.version.outputs.build }}
+          DMG: ${{ steps.version.outputs.dmg }}
+        run: scripts/make-dmg.sh "$DMG"
+
+      - name: Check the app inside the DMG
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build }}
+          DMG: ${{ steps.version.outputs.dmg }}
+        run: |
+          MOUNT="$(mktemp -d)"
+          hdiutil attach "$DMG" -readonly -nobrowse -noautoopen -mountpoint "$MOUNT" > /dev/null
+          APP="$MOUNT/App Archiver.app"
+          codesign --verify --deep --strict "$APP"
+          codesign -dv "$APP" 2>&1 | grep -q '^TeamIdentifier=AX3H9YA887$' || { echo 'Not signed by the expected team'; exit 1; }
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "$VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP/Contents/Info.plist")" = "$BUILD_NUMBER"
+          test -d "$APP/Contents/Frameworks/Sparkle.framework"
+          test -L "$MOUNT/Applications"
+          test -f "$MOUNT/README.txt"
+          hdiutil detach "$MOUNT" > /dev/null
+
+      - name: Keep the DMG for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppArchiver-dmg
+          path: build/*.dmg
+          if-no-files-found: error
+
+      - name: Reuse the published DMG on a retry
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DMG: ${{ steps.version.outputs.dmg }}
+        run: |
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft' 2>/dev/null)" = false ]; then
+            gh release download "$GITHUB_REF_NAME" --pattern "$(basename "$DMG")" --dir build --clobber
+            echo 'published=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign the update and prepare the appcast and cask
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build }}
+          DMG: ${{ steps.version.outputs.dmg }}
+        run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > build/release-notes.md
+          SIGNATURE="$(printf '%s' "$SPARKLE_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file - -p "$DMG")"
+          swift scripts/verify-update.swift Resources/sparkle_public_key.txt "$DMG" "$SIGNATURE"
+          # Start from the feed on main, which may be newer than the tagged copy.
+          git show origin/main:appcast.xml > build/appcast.xml
+          RELEASE_NOTES_FILE=build/release-notes.md python3 scripts/update-appcast.py build/appcast.xml "$VERSION" "$BUILD_NUMBER" "$DMG" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "$DMG")" "$SIGNATURE"
+          python3 scripts/update-cask.py "$VERSION" "$DMG" build/app-archiver.rb
+
+      # The download goes up before the appcast and the cask point at it.
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.existing.outputs.published != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DMG: ${{ steps.version.outputs.dmg }}
+        run: |
+          test -s build/release-notes.md || printf 'See the [README](https://github.com/%s#readme).\n' "$GITHUB_REPOSITORY" > build/release-notes.md
+          if [ -z "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft' 2>/dev/null)" ]; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes-file build/release-notes.md
+          fi
+          gh release upload "$GITHUB_REF_NAME" "$DMG" --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false
+
+      - name: Publish the appcast
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git checkout -B release-feed origin/main
+          cp build/appcast.xml appcast.xml
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add appcast.xml
+          if ! git diff --cached --quiet; then
+            git commit -m "Update appcast for $GITHUB_REF_NAME"
+            git push origin HEAD:main
+          fi
+
+      - name: Check out the Homebrew tap
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/checkout@v4
+        with:
+          repository: martinrusetski/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: homebrew-tap
+
+      - name: Publish the Homebrew cask
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cp build/app-archiver.rb homebrew-tap/Casks/app-archiver.rb
+          git -C homebrew-tap config user.name 'github-actions[bot]'
+          git -C homebrew-tap config user.email 'github-actions[bot]@users.noreply.github.com'
+          git -C homebrew-tap add Casks/app-archiver.rb
+          if ! git -C homebrew-tap diff --cached --quiet; then
+            git -C homebrew-tap commit -m "Update App Archiver to $GITHUB_REF_NAME"
+            git -C homebrew-tap pull --rebase origin main
+            git -C homebrew-tap push origin HEAD:main
+          fi
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN:-}" ]; then security delete-keychain "$KEYCHAIN" || true; fi

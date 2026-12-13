@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>App Archiver</title>
+    <link>https://raw.githubusercontent.com/martinrusetski/app-archiver/main/appcast.xml</link>
+    <description>Updates for App Archiver</description>
+    <language>en</language>
+  </channel>
+</rss>

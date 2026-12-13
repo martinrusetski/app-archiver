@@ -247,7 +247,7 @@ public struct FolderChanges: Sendable {
         guard let stream = FSEventStreamCreate(nil, callback, &context, ["/"] as CFArray, moment, 0,
                                                UInt32(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer))
         else { return .all }
-        let queue = DispatchQueue(label: "app.apparchiver.folder-changes")
+        let queue = DispatchQueue(label: "com.martinrusetski.apparchiver.folder-changes")
         FSEventStreamSetDispatchQueue(stream, queue)
         guard FSEventStreamStart(stream) else {
             FSEventStreamInvalidate(stream)

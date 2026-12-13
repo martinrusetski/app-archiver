@@ -6,15 +6,39 @@ It handles ordinary apps, CrossOver bottles, Sikarugir wrappers, PlayCover games
 
 The design notes are in [docs/spec.md](docs/spec.md).
 
+## Install
+
+App Archiver runs on macOS 14 or later, on Macs with Apple silicon.
+
+With Homebrew:
+
+```bash
+brew tap martinrusetski/tap
+brew trust martinrusetski/tap
+brew install --cask martinrusetski/tap/app-archiver
+```
+
+Or download the DMG from the [latest release](https://github.com/martinrusetski/app-archiver/releases/latest) and drag App Archiver to Applications.
+
+App Archiver is signed but not notarized by Apple, so macOS blocks the downloaded copy the first time you open it. Go to System Settings › Privacy & Security and click **Open Anyway**, or run this in Terminal (Homebrew does it for you):
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/App Archiver.app"
+```
+
+The second time you open App Archiver, it asks whether to check for updates automatically. **App Archiver › Check for Updates** checks right away, and Settings has the switch.
+
 ## Build
 
-Runs on macOS 14 or later. Building needs Xcode 26 or later, for the app icon.
+Building needs Xcode 26 or later, for the app icon.
 
 ```bash
 scripts/build-app.sh
 ```
 
 This builds `build/App Archiver.app` with its helper inside, plus the command-line tool at `build/apparchiver`. It signs them with your Apple Development certificate, or with the identity in `SIGNING_IDENTITY`. Without a certificate the build is signed ad hoc and the helper won't work.
+
+`scripts/make-dmg.sh` builds the app and packs it into `build/AppArchiver-vX.Y.Z.dmg`, the same way a release does.
 
 Run the tests with:
 
@@ -23,6 +47,15 @@ swift test
 ```
 
 The round-trip tests build a folder full of awkward cases (locked files, deny-delete ACLs, hard links, clones, sparse files, very long paths, decomposed Unicode names), archive it, delete it, restore it and compare the before and after.
+
+To release, set the new version in `VERSION`, commit it to main, then push an annotated tag whose message is the release notes:
+
+```bash
+git tag -a v0.5.0 -m "0.5.0" -m "What changed, as a Markdown list"
+git push origin v0.5.0
+```
+
+The release workflow tests and builds the app, signs it with the Apple Development certificate in the repository's secrets, and publishes the DMG, then the appcast Sparkle reads, then the Homebrew cask. Running the workflow by hand only builds and checks the DMG.
 
 ## Using the app
 
@@ -50,13 +83,17 @@ Reading other apps' data needs Full Disk Access (System Settings › Privacy & S
 
 Files under `/Library` or owned by root need admin rights. App Archiver uses a small helper for those. Install it in Settings › Helper, then allow it in System Settings › General › Login Items & Extensions. A few apps also need the helper to have Full Disk Access. The review sheet tells you when, and opens the settings for you.
 
+App Archiver connects to the internet only to check for updates, on GitHub. It sends nothing about your apps or files.
+
 ## Command-line tool
 
+Homebrew puts `apparchiver` on your PATH. Otherwise it's at `/Applications/App Archiver.app/Contents/MacOS/apparchiver`, or `build/apparchiver` after a build.
+
 ```bash
-build/apparchiver scan
-build/apparchiver plan "Some Game"
-build/apparchiver archive "Some Game" --to /Volumes/External/Archives
-build/apparchiver restore "/Volumes/External/Archives/Some Game.apparchive"
+apparchiver scan
+apparchiver plan "Some Game"
+apparchiver archive "Some Game" --to /Volumes/External/Archives
+apparchiver restore "/Volumes/External/Archives/Some Game.apparchive"
 ```
 
 Useful options:
@@ -67,7 +104,7 @@ Useful options:
 - `verify ARCHIVE` checks an archive. Add `--against-disk` to compare it with the files on disk.
 - `recover --apply` finishes or undoes an operation that a crash interrupted.
 
-Run `build/apparchiver` with no arguments to see them all.
+Run `apparchiver` with no arguments to see them all.
 
 ## Archive format
 

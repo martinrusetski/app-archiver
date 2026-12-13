@@ -190,11 +190,11 @@ public struct GuardedFileOperations: FileOperations {
 }
 
 public enum HelperInfo {
-    public static let machServiceName = "app.apparchiver.helper"
+    public static let machServiceName = "com.martinrusetski.apparchiver.helper"
     public static let fullDiskAccessHint = "The helper needs Full Disk Access. Add App Archiver.app/Contents/MacOS/AppArchiverHelper in System Settings › Privacy & Security › Full Disk Access."
-    public static let plistName = "app.apparchiver.helper.plist"
-    public static let appIdentifier = "app.apparchiver.AppArchiver"
-    public static let cliIdentifier = "app.apparchiver.cli"
+    public static let plistName = "com.martinrusetski.apparchiver.helper.plist"
+    public static let appIdentifier = "com.martinrusetski.apparchiver"
+    public static let cliIdentifier = "com.martinrusetski.apparchiver.cli"
     /// Changes when the XPC interface changes, so an old helper isn't used by a newer app.
     public static let version = 4
 

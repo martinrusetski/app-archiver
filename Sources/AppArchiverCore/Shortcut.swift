@@ -21,7 +21,7 @@ public enum Shortcut {
         public static let bundleIdentifier = "OriginalBundleIdentifier"
     }
     public static let executableName = "AppArchiverShortcut"
-    static let identifierPrefix = "app.apparchiver.shortcut."
+    static let identifierPrefix = "com.martinrusetski.apparchiver.shortcut."
 
     /// What a shortcut found on disk points at.
     public struct Target: Sendable, Equatable {

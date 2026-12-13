@@ -2,7 +2,7 @@
 // Archiver at the app's archive and quits.
 import AppKit
 
-let appArchiverID = "app.apparchiver.AppArchiver"
+let appArchiverID = "com.martinrusetski.apparchiver"
 let bundle = Bundle.main
 let values = bundle.object(forInfoDictionaryKey: "AppArchiverShortcut") as? [String: Any] ?? [:]
 let name = (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? bundle.bundleURL.deletingPathExtension().lastPathComponent

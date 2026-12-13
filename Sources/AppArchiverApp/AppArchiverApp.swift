@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct AppArchiverApp: App {
     @State private var model = AppModel()
+    private let updates = Updates.shared
     @AppStorage("filter") private var filter: ListFilter = .all
 
     var body: some Scene {
@@ -26,6 +27,13 @@ struct AppArchiverApp: App {
         }
         .defaultSize(width: 1040, height: 680)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About App Archiver") { AppLinks.showAbout() }
+                CheckForUpdatesButton()
+            }
+            CommandGroup(replacing: .help) {
+                Link("App Archiver Help", destination: AppLinks.help)
+            }
             CommandGroup(after: .newItem) {
                 Button("Refresh") { Task { await model.refresh() } }
                     .keyboardShortcut("r")

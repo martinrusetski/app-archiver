@@ -49,6 +49,10 @@ struct SettingsView: View {
                     Text("Needed to read other apps' data.")
                 }
             }
+
+            Section {
+                AutomaticUpdatesToggle()
+            }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)

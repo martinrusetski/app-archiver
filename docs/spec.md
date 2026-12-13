@@ -68,7 +68,7 @@ App Archiver moves an app and everything that belongs to it into one archive in 
 A shortcut is a small app bundle App Archiver puts at an archived app's path, so the Dock, Launchpad and Spotlight keep showing the app. It's only for Mac app bundles whose bundle went to the Trash: not Steam games, which Steam would take for installed, nor PlayCover apps, whose path is inside PlayCover's container.
 
 - It holds a copy of `AppArchiverShortcut`, a small program in App Archiver's bundle, and is signed ad hoc where it's made. Files made on this Mac aren't quarantined, so Gatekeeper runs it.
-- Its Info.plist has the app's name, `LSUIElement`, and an `AppArchiverShortcut` dictionary with the archive's ID and path and the app's bundle ID. Its own bundle ID is `app.apparchiver.shortcut.` plus the app's, so nothing that looks apps up by bundle ID mistakes it for the app.
+- Its Info.plist has the app's name, `LSUIElement`, and an `AppArchiverShortcut` dictionary with the archive's ID and path and the app's bundle ID. Its own bundle ID is `com.martinrusetski.apparchiver.shortcut.` plus the app's, so nothing that looks apps up by bundle ID mistakes it for the app.
 - Its icon is the app's icon in gray, moved 30% toward mid gray, with an archive box badge in the bottom right corner, so it's clear the app isn't here. It's made from the picture the archive keeps, or the app's own icon if there's none. macOS 26 shrinks icons into a dark frame when any part is see-through or leaves the rounded square, so the icon stays opaque, the badge has no shadow, and it sits inside the square's corner curve.
 - Opening it opens `apparchiver://restore?id=…&archive=…&shortcut=…` with the running App Archiver, or the copy macOS opens those links with. App Archiver finds the archive by ID, or failing that the newest intact archive of the app at that path. If the archive's folder isn't in the library yet, it adds it. If no archive is found, it offers to remove the shortcut.
 - The scanner skips shortcuts. A restore treats one at a root as free: it renames the shortcut aside, puts the app in place, then deletes the shortcut, or renames it back if placing fails.
@@ -284,7 +284,7 @@ Components:
 
 ## Helper
 
-The helper is `Contents/MacOS/AppArchiverHelper` inside the app, registered with `SMAppService.daemon` from `Contents/Library/LaunchDaemons/app.apparchiver.helper.plist`. macOS asks the user to allow it under Login Items & Extensions. launchd starts it on demand, and it quits after a minute without connections.
+The helper is `Contents/MacOS/AppArchiverHelper` inside the app, registered with `SMAppService.daemon` from `Contents/Library/LaunchDaemons/com.martinrusetski.apparchiver.helper.plist`. macOS asks the user to allow it under Login Items & Extensions. launchd starts it on demand, and it quits after a minute without connections.
 
 What it does, and when the app asks it:
 
@@ -305,6 +305,16 @@ Checks, because it runs as root:
 - It runs launchctl only to boot out a label or bootstrap a plist in `/Library/LaunchDaemons`.
 
 The helper is subject to macOS privacy protection like any process. If a plan has both files only root can read and data somewhere macOS protects (`ProtectedData`), the helper reads both and needs Full Disk Access of its own. macOS doesn't let a program grant that, so the helper reports whether it has it (it can open the system's TCC database only with it), the review sheet blocks such an archive until it does, with a button that opens the settings and shows the helper in Finder, and the archiver checks again before it starts.
+
+## Updates and releases
+
+Sparkle updates the app from `appcast.xml` on main. Info.plist holds the feed's address and the public half of the EdDSA key that signs each update. Sparkle asks on the second launch whether to check automatically, and Settings has the switch. The build number is the count of commits on main, so each release's is higher than the last.
+
+Releases are signed with the Apple Development certificate, not ad hoc. macOS keeps Full Disk Access for the app and the helper only while the signature's team and identifiers stay the same, and the helper only accepts the team's code, so an ad hoc build would lose both on every update. The app isn't notarized, so the first launch of a downloaded copy needs Open Anyway, or the quarantine attribute removed. Sparkle doesn't add one to the updates it installs.
+
+An update replaces the helper's binary inside the app. The running helper quits after a minute without connections, and launchd starts the new one at the next connection. Until then a helper with a different `HelperInfo.version` doesn't count as running.
+
+A tag `vX.Y.Z` that matches `VERSION` starts `.github/workflows/release.yml`. It tests, builds and checks the DMG, then publishes in an order that never points anyone at a missing file: the GitHub release with the DMG, then the appcast entry with the tag's notes, then the cask in `martinrusetski/homebrew-tap`. A retry reuses a DMG already published, since its signature is in the appcast. The cask removes the quarantine attribute, puts `apparchiver` on the PATH, unloads the helper on uninstall, and its zap leaves archives alone.
 
 ## Safety rules
 

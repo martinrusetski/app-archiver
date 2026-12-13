@@ -33,7 +33,7 @@ struct ShortcutTests {
         #expect(target.bundleIdentifier == "com.example.TestAppMac")
 
         let info = Self.info(fixture.app)
-        #expect(info["CFBundleIdentifier"] as? String == "app.apparchiver.shortcut.com.example.TestAppMac",
+        #expect(info["CFBundleIdentifier"] as? String == "com.martinrusetski.apparchiver.shortcut.com.example.TestAppMac",
                 "its own ID, so nothing takes it for the app")
         #expect(info["CFBundleName"] as? String == "Test App")
         #expect(info["LSUIElement"] as? Bool == true)
