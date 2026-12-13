@@ -1,21 +1,35 @@
 #!/bin/bash
 # Releases a new version of App Archiver.
 #
-#   scripts/release.sh 0.6.0               a version number
+#   scripts/release.sh 1.2.0               a version number
 #   scripts/release.sh patch|minor|major   the next one after VERSION
 #   scripts/release.sh minor --notes FILE  notes from a file instead of the editor
 #   scripts/release.sh minor --dry-run     run the checks and show the notes, change nothing
 #
-# Checks that main is clean and matches GitHub, runs the tests, drafts release notes from the
-# commits since the last tag and opens them in $VISUAL or $EDITOR (nano if neither is set). Then it
-# sets VERSION, commits, tags, pushes both, waits for the release workflow, and checks that the
-# release, the appcast and the Homebrew cask all have the new version.
+# Checks that main is clean and matches GitHub, drafts release notes from the commits since the
+# last release and opens them in $VISUAL or $EDITOR (nano if neither is set), and runs the tests.
+# Then it sets VERSION, commits, tags, pushes both, waits for the release workflow, and checks that the release, the appcast and
+# the Homebrew cask all have the new version.
 set -euo pipefail
-START_DIR="$PWD"
-cd "$(dirname "$0")/.."
 
+# MARK: This app
+
+APP_NAME="App Archiver"
 REPO="martinrusetski/app-archiver"
 TAP="martinrusetski/homebrew-tap"
+CASK="app-archiver"
+# The file that holds the version, or empty when the tag alone sets it.
+VERSION_FILE="VERSION"
+# Whether the workflow reads the notes from the tag's body, under a "Release vX.Y.Z" subject line,
+# or takes the whole tag message as the notes.
+TAG_SUBJECT=true
+dmg_name() { echo "AppArchiver-$1.dmg"; }
+run_tests() { swift test; }
+
+# The rest is the same in every app's copy of this script.
+
+START_DIR="$PWD"
+cd "$(dirname "$0")/.."
 
 fail() { echo "release: $*" >&2; exit 1; }
 
@@ -32,14 +46,21 @@ while [ $# -gt 0 ]; do
             [ -f "$NOTES_FILE" ] || fail "no file at $NOTES_FILE"
             shift 2 ;;
         --dry-run) DRY_RUN=true; shift ;;
-        -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;;
         -*) fail "unknown option $1" ;;
         *) [ -z "$TARGET" ] || fail "give one version"; TARGET="$1"; shift ;;
     esac
 done
-[ -n "$TARGET" ] || fail "give a version, such as 0.6.0, or patch, minor or major"
+[ -n "$TARGET" ] || fail "give a version, such as 1.2.0, or patch, minor or major"
 
-CURRENT="$(tr -d '[:space:]' < VERSION)"
+git fetch --quiet --tags origin main
+LAST_TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
+if [ -n "$VERSION_FILE" ]; then
+    CURRENT="$(tr -d '[:space:]' < "$VERSION_FILE")"
+else
+    [ -n "$LAST_TAG" ] || fail "no v* tag to count from. Give the version"
+    CURRENT="${LAST_TAG#v}"
+fi
 IFS=. read -r MAJOR MINOR PATCH <<< "$CURRENT"
 case "$TARGET" in
     patch) NEW="$MAJOR.$MINOR.$((PATCH + 1))" ;;
@@ -48,7 +69,7 @@ case "$TARGET" in
     *) NEW="${TARGET#v}" ;;
 esac
 TAG="v$NEW"
-[[ "$NEW" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$NEW isn't a version such as 0.6.0"
+[[ "$NEW" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$NEW isn't a version such as 1.2.0"
 [ "$NEW" != "$CURRENT" ] && [ "$(printf '%s\n%s\n' "$CURRENT" "$NEW" | sort -V | tail -1)" = "$NEW" ] \
     || fail "$NEW isn't newer than $CURRENT"
 
@@ -58,27 +79,25 @@ command -v gh > /dev/null || fail "needs the GitHub CLI (gh)"
 gh auth status > /dev/null 2>&1 || fail "gh isn't signed in"
 [ "$(git branch --show-current)" = main ] || fail "switch to main first"
 [ -z "$(git status --porcelain)" ] || fail "commit or stash your changes first"
-git fetch --quiet --tags origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
     || fail "main differs from GitHub's main. Pull or push first"
 git rev-parse --quiet --verify "refs/tags/$TAG" > /dev/null && fail "$TAG already exists"
 
-LAST_TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
 RANGE="${LAST_TAG:+$LAST_TAG..}HEAD"
-CHANGES="$(git log --no-merges --format='- %s' "$RANGE" | grep -v -e '^- Update appcast for ' -e '^- Release [0-9]' || true)"
+CHANGES="$(git log --no-merges --format='- %s' "$RANGE" | grep -v -e '^- Update appcast for ' -e '^- Release v\{0,1\}[0-9]' || true)"
 [ -n "$CHANGES" ] || fail "nothing has changed since $LAST_TAG"
 
-echo "Releasing $NEW (now $CURRENT), with $(printf '%s\n' "$CHANGES" | wc -l | tr -d ' ') commit(s) since ${LAST_TAG:-the start}."
+echo "Releasing $APP_NAME $NEW (now $CURRENT), with $(printf '%s\n' "$CHANGES" | wc -l | tr -d ' ') commit(s) since ${LAST_TAG:-the start}."
 
 # MARK: Release notes
 
-DRAFT="$(mktemp -t app-archiver-notes)"
-trap 'rm -f "$DRAFT"' EXIT
+DRAFT="$(mktemp -t release-notes)"
+trap 'rm -f "$DRAFT" "$DRAFT.log"' EXIT
 if [ -n "$NOTES_FILE" ]; then
     cp "$NOTES_FILE" "$DRAFT"
 else
     {
-        echo "# Release notes for $NEW. They show on GitHub and in the update window."
+        echo "# Release notes for $APP_NAME $NEW. They show on GitHub and in the update window."
         echo "# Rewrite the commits below as changes a user would notice. Lines starting"
         echo "# with # are dropped. Save an empty file to stop."
         echo
@@ -105,21 +124,29 @@ if $DRY_RUN; then
     exit 0
 fi
 
-# MARK: Tests, commit, tag, push
+# MARK: Tests, tag, push
 
 echo "Running the tests..."
-swift test > "$DRAFT.log" 2>&1 || { tail -30 "$DRAFT.log"; fail "the tests failed, so nothing was released"; }
-rm -f "$DRAFT.log"
+run_tests > "$DRAFT.log" 2>&1 || { tail -30 "$DRAFT.log"; fail "the tests failed, so nothing was released"; }
 
-printf '%s\n' "$NEW" > VERSION
-git add VERSION
-git commit --quiet -m "Release $NEW"
-printf '%s\n\n%s\n' "$NEW" "$NOTES" | git tag -a "$TAG" -F -
+if [ -n "$VERSION_FILE" ]; then
+    printf '%s\n' "$NEW" > "$VERSION_FILE"
+    git add "$VERSION_FILE"
+    git commit --quiet -m "Release $NEW"
+fi
+if $TAG_SUBJECT; then
+    printf 'Release %s\n\n%s\n' "$TAG" "$NOTES" | git tag -a "$TAG" -F -
+else
+    printf '%s\n' "$NOTES" | git tag -a "$TAG" -F -
+fi
 # Both or neither, so the tag never points at a commit GitHub's main doesn't have.
-git push --quiet --atomic origin main "$TAG" || {
+PUSH=("$TAG")
+[ -n "$VERSION_FILE" ] && PUSH=(main "$TAG")
+git push --quiet --atomic origin "${PUSH[@]}" || {
     git tag -d "$TAG" > /dev/null
-    git reset --quiet --hard HEAD~1
-    fail "the push failed. The release commit and tag were undone"
+    [ -n "$VERSION_FILE" ] && git reset --quiet --hard HEAD~1
+    if [ -n "$VERSION_FILE" ]; then fail "the push failed. The release commit and the tag were undone"; fi
+    fail "the push failed. The tag was undone"
 }
 echo "Pushed $TAG."
 
@@ -136,21 +163,20 @@ done
 if ! gh run watch "$RUN" -R "$REPO" --exit-status --interval 20 > /dev/null; then
     echo "The release workflow failed: https://github.com/$REPO/actions/runs/$RUN" >&2
     echo "Fix the cause, then run: gh run rerun $RUN -R $REPO --failed" >&2
-    echo "A rerun reuses a DMG that was already published." >&2
     exit 1
 fi
 
-DMG="AppArchiver-$TAG.dmg"
+DMG="$(dmg_name "$TAG")"
 gh release view "$TAG" -R "$REPO" --json isDraft,assets \
     --jq "select(.isDraft == false) | .assets[].name" | grep -qx "$DMG" \
     || fail "the release has no $DMG, or is still a draft"
 gh api "repos/$REPO/contents/appcast.xml?ref=main" --jq .content | base64 --decode \
     | grep -q "<sparkle:shortVersionString>$NEW</sparkle:shortVersionString>" \
     || fail "the appcast on main doesn't list $NEW"
-gh api "repos/$TAP/contents/Casks/app-archiver.rb?ref=main" --jq .content | base64 --decode \
+gh api "repos/$TAP/contents/Casks/$CASK.rb?ref=main" --jq .content | base64 --decode \
     | grep -q "version \"$NEW\"" \
     || fail "the cask in $TAP isn't at $NEW"
 git pull --quiet --ff-only origin main
 
-echo "Released $NEW: https://github.com/$REPO/releases/tag/$TAG"
+echo "Released $APP_NAME $NEW: https://github.com/$REPO/releases/tag/$TAG"
 echo "The appcast and the Homebrew cask list it, so Sparkle and brew upgrade offer it now."
