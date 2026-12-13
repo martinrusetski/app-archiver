@@ -193,18 +193,10 @@ struct ReviewSheet: View {
                 }
             }
             if let signatureProblem {
-                Label {
-                    Text(signatureProblem).textSelection(.enabled)
-                } icon: {
-                    Image(systemName: "xmark.shield.fill").foregroundStyle(.orange)
-                }
+                WarningRow(text: signatureProblem, symbol: "xmark.shield.fill", tint: .orange)
             }
             ForEach(plan.warnings, id: \.self) { warning in
-                Label {
-                    Text(warning).textSelection(.enabled)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                }
+                WarningRow(text: warning, symbol: "exclamationmark.triangle.fill", tint: .yellow)
             }
         }
     }
@@ -286,5 +278,39 @@ struct ShortcutToggle: View {
         .disabled(!available)
         .padding(.leading, 20)
         .help(help)
+    }
+}
+
+/// A warning under "Check before archiving". Its first line shows, and a click on it reveals the
+/// rest, so a long warning such as the list of links doesn't push everything else down.
+struct WarningRow: View {
+    let text: String
+    let symbol: String
+    let tint: Color
+    @State private var expanded = false
+
+    var body: some View {
+        let parts = text.split(separator: "\n", maxSplits: 1).map(String.init)
+        if parts.count > 1 {
+            DisclosureGroup(isExpanded: $expanded) {
+                Text(parts[1])
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                headline(parts[0])
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation { expanded.toggle() } }
+            }
+        } else {
+            headline(text).textSelection(.enabled)
+        }
+    }
+
+    private func headline(_ line: String) -> some View {
+        Label {
+            Text(line)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(tint)
+        }
     }
 }

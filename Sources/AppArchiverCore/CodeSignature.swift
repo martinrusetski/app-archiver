@@ -20,7 +20,7 @@ public enum CodeSignature {
         let status = SecStaticCodeCheckValidity(code, flags, nil)
         guard status != errSecSuccess, status != errSecCSUnsigned, !isAdHoc(code) else { return nil }
         let reason = (SecCopyErrorMessageString(status, nil) as String?) ?? "error \(status)"
-        return "This app's code signature doesn't match its files (\(reason)): something changed them after the developer signed it. macOS checks a restored app again before opening it and refuses one like this as damaged. Keep the original, or delete it only if you can reinstall the app."
+        return "This app's code signature doesn't match its files.\nSomething changed them after the developer signed it (\(reason)). macOS checks a restored app again before opening it and refuses one like this as damaged. Keep the original, or delete it only if you can reinstall the app."
     }
 
     /// Whether the app at `path` is signed ad hoc, with no developer identity.

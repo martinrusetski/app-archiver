@@ -175,18 +175,10 @@ struct ItemInspector: View {
     private func warningsSection(_ plan: Plan) -> some View {
         Section("Check before archiving") {
             if let signatureProblem {
-                Label {
-                    Text(signatureProblem).textSelection(.enabled)
-                } icon: {
-                    Image(systemName: "xmark.shield.fill").foregroundStyle(.orange)
-                }
+                WarningRow(text: signatureProblem, symbol: "xmark.shield.fill", tint: .orange)
             }
             ForEach(plan.warnings, id: \.self) { warning in
-                Label {
-                    Text(warning).textSelection(.enabled)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                }
+                WarningRow(text: warning, symbol: "exclamationmark.triangle.fill", tint: .yellow)
             }
         }
     }
