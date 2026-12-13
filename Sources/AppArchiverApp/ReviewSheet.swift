@@ -28,10 +28,6 @@ struct ReviewSheet: View {
         VStack(spacing: 0) {
             header
             Form {
-                contentsSection
-                if let plan, !plan.warnings.isEmpty || !canRead(plan) || helperNeedsAccess(plan) || !running.isEmpty || signatureProblem != nil {
-                    problemsSection(plan)
-                }
                 DestinationSection(destination: $destination, compression: $compression, neededBytes: plan?.logicalBytes)
                 Section {
                     Toggle("Move the originals to the Trash after the archive is verified", isOn: Binding(
@@ -57,6 +53,10 @@ struct ReviewSheet: View {
                         }
                     }
                 }
+                if let plan, !plan.warnings.isEmpty || !canRead(plan) || helperNeedsAccess(plan) || !running.isEmpty || signatureProblem != nil {
+                    problemsSection(plan)
+                }
+                contentsSection
             }
             .formStyle(.grouped)
         }

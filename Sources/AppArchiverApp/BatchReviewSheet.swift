@@ -32,12 +32,6 @@ struct BatchReviewSheet: View {
         VStack(spacing: 0) {
             header
             Form {
-                Section("Apps") {
-                    ForEach($entries) { $entry in
-                        EntryRow(entry: $entry, problem: problem(entry), keptBecause: deleteOriginals ? keepsOriginals(entry) : nil,
-                                 icon: model.icon(forItemAt: entry.item.path, profile: entry.item.profile.id))
-                    }
-                }
                 DestinationSection(destination: $destination, compression: $compression, neededBytes: totalLogical)
                 Section {
                     Toggle("Move the originals to the Trash after each archive is verified", isOn: $deleteOriginals)
@@ -47,6 +41,12 @@ struct BatchReviewSheet: View {
                             isOn: $leaveShortcut, available: deleteOriginals,
                             help: "Keeps each app in the Dock and Spotlight. Opening it offers to restore the app. Steam games don't get one."
                         )
+                    }
+                }
+                Section("Apps") {
+                    ForEach($entries) { $entry in
+                        EntryRow(entry: $entry, problem: problem(entry), keptBecause: deleteOriginals ? keepsOriginals(entry) : nil,
+                                 icon: model.icon(forItemAt: entry.item.path, profile: entry.item.profile.id))
                     }
                 }
             }
