@@ -19,6 +19,8 @@ public struct Profile: Codable, Sendable, Equatable {
     public struct PlistLinkWarning: Codable, Sendable, Equatable {
         public var keyPrefix: String
         public var message: String
+        /// An Info.plist key that turns the links off when it's false, such as `Symlinks In User Folder`.
+        public var enabledKey: String?
     }
 
     public var id: String
@@ -45,6 +47,8 @@ public struct Profile: Codable, Sendable, Equatable {
     /// Name items after the app's display name rather than the bundle's file name, for bundles
     /// named after their bundle ID, such as PlayCover's.
     public var nameFromBundle: Bool?
+    /// Look for game saves in the home folders the item's Wine prefix links to.
+    public var wineSaves: Bool?
 }
 
 /// One thing the user can archive.

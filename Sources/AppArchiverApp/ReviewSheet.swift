@@ -150,7 +150,9 @@ struct ReviewSheet: View {
         Section("Check before archiving") {
             if !running.isEmpty {
                 Label {
-                    Text("Quit \(item.name) first. Its files are in use by \(running.count) process(es).")
+                    Text(item.profile.kind == .directory
+                         ? "Quit the programs running in \(item.name) first. \(running.count) process(es) are using it."
+                         : "Quit \(item.name) first. Its files are in use by \(running.count) process(es).")
                 } icon: {
                     Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
                 }

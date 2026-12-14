@@ -13,5 +13,6 @@
   "warnings": [
     "CrossOver itself and its settings stay installed. Only this bottle is archived."
   ],
+  "wineSaves": true,
   "postRestore": ["crossover", "launchServices"]
 }

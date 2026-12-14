@@ -13,7 +13,9 @@
   "expectedExternalLinks": ["/prefix/dosdevices/"],
   "plistLinkWarning": {
     "keyPrefix": "Symlink ",
-    "message": "These Windows folders are linked to folders in your home folder: {links}. Anything the game saves in them is outside the app and not in this archive. Add a save folder with --include if the game uses one."
+    "enabledKey": "Symlinks In User Folder",
+    "message": "Some Windows folders link to your home folder, so saves there are outside the app.\nThe links: {links}. Folders in them named after the game are listed with the app's files, to archive with it. Add any other save folder yourself."
   },
+  "wineSaves": true,
   "postRestore": ["launchServices"]
 }

@@ -127,6 +127,11 @@ public enum Planner {
             ownership = context.ownership
             familyWarnings = context.discovery.warnings(for: item)
         }
+        if item.profile.wineSaves == true {
+            candidates += WineSaves.candidates(for: item, home: engine.home).filter { found in
+                !candidates.contains { $0.path == found.path }
+            }
+        }
         let chosen = selection ?? choices.selection(from: candidates)
         let selected = candidates.filter { required.contains($0.path) || ($0.isSelectable && chosen.contains($0.path)) }.map(\.path)
         // A saved path that's gone is skipped rather than failing the plan: the user can't fix it
@@ -269,16 +274,9 @@ public enum Planner {
     }
 
     static func plistLinkWarnings(item: Item, home: String) -> [String] {
-        guard let rule = item.profile.plistLinkWarning,
-              let info = NSDictionary(contentsOfFile: (item.path as NSString).appendingPathComponent("Contents/Info.plist"))
-        else { return [] }
-        var links: [String] = []
-        for case let (key as String, value as String) in info where key.hasPrefix(rule.keyPrefix) && !value.isEmpty {
-            let folder = String(key.dropFirst(rule.keyPrefix.count))
-            let target = value.replacingOccurrences(of: "$HOME", with: home)
-            links.append("\(folder) -> \(target)")
-        }
+        guard let rule = item.profile.plistLinkWarning else { return [] }
+        let links = WineSaves.plistLinks(of: item, home: home).map { "\($0.name) -> \($0.target)" }
         guard !links.isEmpty else { return [] }
-        return [rule.message.replacingOccurrences(of: "{links}", with: links.sorted().joined(separator: ", "))]
+        return [rule.message.replacingOccurrences(of: "{links}", with: links.joined(separator: ", "))]
     }
 }
