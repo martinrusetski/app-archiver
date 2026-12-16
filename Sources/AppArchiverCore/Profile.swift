@@ -131,12 +131,7 @@ public struct ProfileEngine: Sendable {
     public func scan() -> [Item] {
         var items: [Item] = []
         for profile in profiles {
-            var roots = searchRootsOverride[profile.id] ?? profile.searchRoots.map { expand($0) }
-            // Steam's other library folders, such as one on an external drive.
-            if profile.id == "steam", searchRootsOverride[profile.id] == nil {
-                roots = Steam.libraries(home: home).map { ($0 as NSString).appendingPathComponent("common") }
-            }
-            for root in roots {
+            for root in searchRoots(of: profile) {
                 collect(in: root, depth: profile.searchDepth, profile: profile, into: &items)
             }
         }
@@ -154,6 +149,25 @@ public struct ProfileEngine: Sendable {
                     || Self.bottleLaunched(by: item.path).map { !bottles.contains($0) } ?? true
             }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The folders a profile's items are in.
+    func searchRoots(of profile: Profile) -> [String] {
+        if let roots = searchRootsOverride[profile.id] { return roots }
+        // Steam's other library folders, such as one on an external drive.
+        if profile.id == "steam" {
+            return Steam.libraries(home: home).map { ($0 as NSString).appendingPathComponent("common") }
+        }
+        return profile.searchRoots.map { expand($0) }
+    }
+
+    /// Every folder items are found in, with how many levels below it they may be.
+    public var watchedFolders: [String: Int] {
+        var folders: [String: Int] = [:]
+        for profile in profiles {
+            for root in searchRoots(of: profile) { folders[root] = max(folders[root] ?? 0, profile.searchDepth) }
+        }
+        return folders
     }
 
     private func collect(in folder: String, depth: Int, profile: Profile, into items: inout [Item]) {

@@ -58,7 +58,7 @@ It runs the tests, drafts release notes from the commits since the last release 
 
 ## Using the app
 
-The main window lists every app on your Mac, plus the ones that exist only in archives. You can sort by size or by when each app was last opened, so the big apps you don't use rise to the top.
+The main window lists every app on your Mac, plus the ones that exist only in archives. You can sort by size or by when each app was last opened, so the big apps you don't use rise to the top. The list updates by itself when you install or remove an app, a Steam game or a bottle; the toolbar shows how far it has got.
 
 Select an app to see what belongs to it in the panel on the right. App Archiver searches `~/Library` and `/Library` for files named after the app, its bundle ID or its developer, and ticks the ones it's sure about. Caches and guesses start unticked. You can tick, untick or add folders, and it remembers your choices.
 

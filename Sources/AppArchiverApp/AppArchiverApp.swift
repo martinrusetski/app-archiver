@@ -79,13 +79,18 @@ struct ContentView: View {
                 .help("Show every app, only the ones on this Mac, or only archived ones (⌘1, ⌘2, ⌘3)")
             }
             ToolbarItem(placement: .primaryAction) {
+                if model.isRefreshing {
+                    RefreshStatus()
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     Task { await model.refresh() }
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
                 .disabled(model.isRefreshing)
-                .help("Look for items and archives again")
+                .help("Look for items and archives again. App Archiver also does this when apps are added or removed.")
             }
         }
         .sheet(item: Binding(get: { model.operation }, set: { model.operation = $0 })) { operation in
@@ -121,4 +126,26 @@ struct ContentView: View {
 /// "1 archive", "4 archives".
 func counted(_ count: Int, _ noun: String) -> String {
     "\(count) \(noun)\(count == 1 ? "" : "s")"
+}
+
+/// A spinner and how far the refresh is, in the toolbar while one runs.
+struct RefreshStatus: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.small)
+            Text(text)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .fixedSize()
+        }
+        .padding(.horizontal, 6)
+        .help("App Archiver is looking for changes: apps added or removed, and how much space each takes now.")
+    }
+
+    private var text: String {
+        guard let progress = model.refreshProgress else { return "Looking for apps…" }
+        return "Checking \(progress.checked) of \(progress.total)"
+    }
 }

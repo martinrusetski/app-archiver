@@ -246,7 +246,6 @@ struct LibraryView: View {
         var parts = [counted(rows.count, "item")]
         if onDisk > 0 { parts.append("\(Bytes.format(onDisk)) on disk") }
         if archived > 0 { parts.append("\(Bytes.format(archived)) archived") }
-        if model.isRefreshing { parts.append("checking for changes") }
         return parts.joined(separator: ", ")
     }
 

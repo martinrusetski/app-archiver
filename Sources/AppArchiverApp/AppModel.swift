@@ -82,6 +82,8 @@ final class AppModel {
     /// Shortcuts left where archived apps were, by path.
     var shortcuts: [String: Shortcut.Target] = [:]
     var isRefreshing = false
+    /// How far the running refresh is: nil while it looks for items, then how many it has checked.
+    var refreshProgress: (checked: Int, total: Int)?
     /// Something changed while a refresh was running, such as a restore finishing after the
     /// refresh had looked at the disk. The running refresh stops and starts over.
     @ObservationIgnored private var refreshRequested = false
@@ -141,6 +143,13 @@ final class AppModel {
             Task { await self.reloadArchives() }
         }
         folderWatcher?.watch(archiveFolders)
+        installWatcher = InstallWatcher { [weak self] in
+            guard let self else { return }
+            // Archiving and restoring change these folders, and refresh when they finish.
+            if let operation = self.operation, operation.isRunning { return }
+            Task { await self.refresh() }
+        }
+        installWatcher?.watch(engine.watchedFolders)
     }
 
     /// Where new archives go unless the review sheet picks another folder. Set in Settings.
@@ -158,6 +167,7 @@ final class AppModel {
         didSet { folderWatcher?.watch(archiveFolders) }
     }
     @ObservationIgnored private var folderWatcher: FolderWatcher?
+    @ObservationIgnored private var installWatcher: InstallWatcher?
 
     // MARK: Loading
 
@@ -169,7 +179,10 @@ final class AppModel {
             return
         }
         isRefreshing = true
-        defer { isRefreshing = false }
+        defer {
+            isRefreshing = false
+            refreshProgress = nil
+        }
         repeat {
             refreshRequested = false
             await refreshOnce()
@@ -177,6 +190,7 @@ final class AppModel {
     }
 
     private func refreshOnce() async {
+        refreshProgress = nil
         choices = choiceStore.all()
         let choices = choices
         let engine = engine
@@ -212,6 +226,9 @@ final class AppModel {
             self.shortcuts = shortcuts
         }
         archiveFolders = library.folders
+        // Steam may have gained a library folder, such as one on another drive.
+        installWatcher?.watch(engine.watchedFolders)
+        refreshProgress = (0, items.count)
 
         // Work out sizes a few items at a time. Big apps take a while to walk, so this runs at
         // background priority, which keeps it on the efficiency cores. Unchanged paths aren't walked again.
@@ -234,6 +251,7 @@ final class AppModel {
                     pending = []
                     break
                 }
+                refreshProgress?.checked += 1
                 if planGeneration[path] == generations[path] {
                     switch result {
                     case .success(let plan): update(path) { $0.plan = plan; $0.planError = nil }
