@@ -245,21 +245,25 @@ final class AppModel {
                 }
             }
             for _ in 0..<4 { startNext() }
+            // Results are applied a batch at a time: each change to the list redraws and re-sorts
+            // it on the main thread, which per item took longer than planning the items did.
+            var batch: [(path: String, result: Result<Plan, Error>)] = []
+            var applied = Date()
             for await (path, result) in group {
                 if refreshRequested {
                     // Plans already started finish, but their results may be stale; the next pass redoes them.
                     pending = []
                     break
                 }
-                refreshProgress?.checked += 1
-                if planGeneration[path] == generations[path] {
-                    switch result {
-                    case .success(let plan): update(path) { $0.plan = plan; $0.planError = nil }
-                    case .failure(let error): update(path) { $0.plan = nil; $0.planError = "\(error)" }
-                    }
-                }
                 startNext()
+                batch.append((path, result))
+                if Date().timeIntervalSince(applied) > 0.5 {
+                    apply(batch, generations: generations)
+                    batch = []
+                    applied = Date()
+                }
             }
+            if !refreshRequested { apply(batch, generations: generations) }
         }
         if refreshRequested { return }
         for index in installed.indices { installed[index].size = installed[index].currentSize }
@@ -272,6 +276,22 @@ final class AppModel {
             InstalledCache.save(snapshot)
             SavedScans.save(scans, mark: newMark)
         }.value
+    }
+
+    /// Puts finished plans in the list in one change, skipping any made stale by a newer plan.
+    private func apply(_ batch: [(path: String, result: Result<Plan, Error>)], generations: [String: Int]) {
+        guard !batch.isEmpty else { return }
+        var rows = installed
+        let index = Dictionary(rows.indices.map { (rows[$0].id, $0) }, uniquingKeysWith: { a, _ in a })
+        for (path, result) in batch where planGeneration[path] == generations[path] {
+            guard let i = index[path] else { continue }
+            switch result {
+            case .success(let plan): rows[i].plan = plan; rows[i].planError = nil
+            case .failure(let error): rows[i].plan = nil; rows[i].planError = "\(error)"
+            }
+        }
+        installed = rows
+        refreshProgress?.checked += batch.count
     }
 
     func update(_ path: String, _ change: (inout InstalledItem) -> Void) {

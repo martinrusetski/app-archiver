@@ -255,7 +255,39 @@ public struct ProfileEngine: Sendable {
     }
 
     /// The team ID in the app's code signature, or nil for unsigned and ad-hoc signed apps.
+    /// Team IDs already read, by app path, with what the app's files looked like then.
+    private static let teamCache = TeamCache()
+
+    final class TeamCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [String: (stamp: [Int64], team: String?)] = [:]
+
+        func team(at path: String, stamp: [Int64], read: () -> String?) -> String? {
+            lock.lock()
+            if let entry = entries[path], entry.stamp == stamp { lock.unlock(); return entry.team }
+            lock.unlock()
+            let team = read()
+            lock.lock()
+            entries[path] = (stamp, team)
+            lock.unlock()
+            return team
+        }
+    }
+
+    /// The developer's team ID from the app's code signature. Reading a signature takes a few
+    /// milliseconds, so it's read again only when the bundle, its Info.plist or its executables
+    /// folder changes, as they do when the app is replaced or updated.
     static func teamIdentifier(of path: String) -> String? {
+        var stamp: [Int64] = []
+        for part in ["", "/Contents/Info.plist", "/Contents/MacOS"] {
+            var st = stat()
+            guard stat(path + part, &st) == 0 else { stamp += [0, 0, 0]; continue }
+            stamp += [Int64(bitPattern: st.st_ino), Int64(st.st_mtimespec.tv_sec), Int64(st.st_mtimespec.tv_nsec)]
+        }
+        return teamCache.team(at: path, stamp: stamp) { readTeamIdentifier(of: path) }
+    }
+
+    static func readTeamIdentifier(of path: String) -> String? {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code else { return nil }
         var info: CFDictionary?
